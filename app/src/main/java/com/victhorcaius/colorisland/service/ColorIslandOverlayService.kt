@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -132,8 +133,8 @@ class ColorIslandOverlayService : AccessibilityService() {
     private val typing = MutableStateFlow(false)
     private val origin = MutableStateFlow(0 to 0)
 
-    /** The status bar according to the window list, asked only while the module does not tell. */
-    private val listedBar = MutableStateFlow(false)
+    /** The status bar according to the window list. */
+    private val listedBar = MutableStateFlow(BarWatch.Listed.Unknown)
 
     /** The user is at it: a card is open or a finger is on the island. */
     private val engaged = MutableStateFlow(false)
@@ -240,13 +241,13 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
 
         collect("Rules", combine(settings, turned) { s, _ -> s }) { s ->
-            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value)
+            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.secondBubble)
             UnlockScan.enabled = s.enabled && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
             AppLogRecorder.applySetting(applicationContext, s.recordLogs)
         }
 
         // On its side the island goes with the status bar: it is there when the bar is, or while somebody is using it
-        val noBar = combine(turned, ModuleLink.bar, listedBar, engaged) { side, told, listed, used -> side && !(told ?: listed) && !used }
+        val noBar = combine(turned, ModuleLink.bar, listedBar, engaged) { side, told, listed, used -> side && !BarWatch.shown(told, listed) && !used }
         val outOfTheWay = combine(shadeOpen, noBar, fullscreen, locked, settings) { shade, side, full, lock, s ->
             shade || side || (full && s.hideInFullscreen && !lock) || (lock && !s.showOnLockScreen)
         }.combine(glowing) { out, eye -> out || eye }.distinctUntilChanged()
@@ -256,7 +257,12 @@ class ColorIslandOverlayService : AccessibilityService() {
             // While the island is out of the way ColorOS pops notifications up itself again
             ModuleLink.setIslandOnScreen(visible = on && !out, live = on && !out)
         }
-        collect("Bar", combine(turned, awake, ModuleLink.bar) { side, lit, told -> side && lit && told == null }.distinctUntilChanged()) {
+        // What was open on one side of the turn is not dragged over to the other
+        collect("Turn", turned.drop(1)) {
+            setTyping(false)
+            brain.close()
+        }
+        collect("Bar", combine(turned, awake, ModuleLink.bar) { side, lit, told -> side && lit && told != false }.distinctUntilChanged()) {
             barWatch.watch(it)
         }
         collect("Hold", combine(turned, engaged) { side, used -> side && used }.distinctUntilChanged()) { ModuleLink.holdBar(it) }
@@ -301,8 +307,8 @@ class ColorIslandOverlayService : AccessibilityService() {
     private fun startWindow() {
         collect("Sizes", frame) { f ->
             window.smallHeight = ceil(f.centreY + f.capsuleHeight / 2f + 28f * f.density).toInt()
-            val high = screenSize().height()
-            window.tallHeight = if (f.lens) max(high * 0.72f, 520f * f.density).toInt() else high
+            // The whole screen: several long messages below each other need it, and what the island does not cover takes no touch
+            window.tallHeight = screenSize().height()
             touchFor(brain.scene.value, null)
         }
         collect("Scenes", brain.scene) { scene ->
@@ -356,13 +362,15 @@ class ColorIslandOverlayService : AccessibilityService() {
         val lock by locked.collectAsState()
         val writes by typing.collectAsState()
         val glows by glowing.collectAsState()
-        IslandView(
-            scene, place,
+        val look = remember(now, writes, on, lock) {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
                 bubble = now.secondBubble, spin = now.spinCover,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
-            ),
+            )
+        }
+        IslandView(
+            scene, place, look,
             world, actions,
             onTyping = ::setTyping,
             onGoal = ::touchFor,
@@ -424,6 +432,7 @@ class ColorIslandOverlayService : AccessibilityService() {
     private val world = object : IslandWorld {
         override fun tap() = brain.tap()
         override fun choose(card: IslandNotification) = brain.choose(card.key)
+        override fun turnTo(card: IslandNotification) = brain.turnTo(card.key)
         override fun close() = brain.close()
         override fun hide() = brain.hide()
         override fun swipe(way: Int) = brain.swipe(way)

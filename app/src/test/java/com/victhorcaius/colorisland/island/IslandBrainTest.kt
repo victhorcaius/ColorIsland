@@ -105,6 +105,7 @@ class IslandBrainTest {
     @Test
     fun `a swipe leads to the next one and back to the very same one`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat"), card("mail")))
+        assertEquals(Swiped.ToAnother, b.swipe(-1))
         val strip = arrayListOf(b.key)
         assertEquals(Swiped.ToAnother, b.swipe(1)); strip += b.key
         assertEquals(Swiped.ToAnother, b.swipe(1)); strip += b.key
@@ -162,15 +163,17 @@ class IslandBrainTest {
         assertEquals(second, b.key)
         b.swipe(-1)
         assertEquals(first, b.key)
-        // What is new stands in front
+        // What is new stands on the left
         b.show(listOf(card("mail"), card("chat"), song, card("sms")))
+        assertEquals(first, b.key)
+        b.swipe(-1)
         assertEquals("sms", b.key)
         b.swipe(1)
         assertEquals(first, b.key)
-        // One in the middle ends
+        // One of them ends
         b.show(listOf(song, card("sms"), card("mail"), card("chat")).filter { it.key != second })
-        b.swipe(1)
-        assertTrue(b.key != second && b.key != first && b.key != "sms")
+        assertEquals(first, b.key)
+        assertEquals("sms", b.row.first())
     }
 
     @Test
@@ -272,25 +275,133 @@ class IslandBrainTest {
         assertEquals(open, b.key)
     }
 
+    private val timer = card("timer", IslandMode.Timer)
+    private val watch = card("watch", IslandMode.Stopwatch)
+    private val IslandBrain.row get() = scene.value.let { listOf(it.leftBubble?.key, it.card?.key, it.rightBubble?.key) }
+
     @Test
-    fun `the bubble holds what was shown before, and the two change places`() = brain(BrainRules(autoHide = false)) { b ->
-        fun bubble() = b.scene.value.others.firstOrNull()?.key
+    fun `the second goes to the right, what comes after it to the left`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song))
-        assertNull(bubble())
-        b.show(listOf(song, card("timer", IslandMode.Timer)))
-        assertEquals("the new one takes the place", "timer", b.key)
-        assertEquals("song", bubble())
+        assertEquals(listOf(null, "song", null), b.row)
+        b.show(listOf(song, timer))
+        assertEquals("the second takes the middle", listOf(null, "timer", "song"), b.row)
+        b.show(listOf(song, timer, watch))
+        assertEquals("a third leaves both where they are", listOf("watch", "timer", "song"), b.row)
+        b.show(listOf(song, timer, watch, card("chat")))
+        assertEquals("the newest is seen, the one before it waits", listOf("chat", "timer", "song"), b.row)
+        assertEquals(3, b.scene.value.others.size)
+        b.show(listOf(song, timer, watch))
+        assertEquals("who waited is back", listOf("watch", "timer", "song"), b.row)
+    }
+
+    @Test
+    fun `a tapped bubble changes places with the middle, the other one stays`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song))
+        b.show(listOf(song, timer))
+        b.show(listOf(song, timer, watch))
+        b.choose("watch")
+        assertEquals(listOf("timer", "watch", "song"), b.row)
         b.choose("song")
-        assertEquals("song", b.key)
-        assertEquals("timer", bubble())
-        b.show(listOf(song, card("timer", IslandMode.Timer), card("watch", IslandMode.Stopwatch)))
-        assertEquals("watch", b.key)
-        assertEquals("a third one waits", "song", bubble())
-        b.show(listOf(song, card("timer", IslandMode.Timer)))
-        assertEquals("what stood beside moves up", "song", b.key)
-        assertEquals("timer", bubble())
+        assertEquals(listOf("timer", "song", "watch"), b.row)
+        b.show(listOf(timer, watch))
+        assertEquals("the right one moves up when the middle ends", listOf("timer", "watch", null), b.row)
+        b.show(listOf(watch))
+        assertEquals(listOf(null, "watch", null), b.row)
+    }
+
+    @Test
+    fun `swiping brings every one of them to the middle, with its neighbours beside it`() = brain(BrainRules(autoHide = false)) { b ->
+        val all = listOf(song, timer, watch, card("chat"), card("mail"))
+        for (n in 1..all.size) b.show(all.take(n))
+        assertEquals(listOf("mail", "timer", "song"), b.row)
+        val seen = arrayListOf(b.key)
+        var before = b.row
+        while (b.swipe(-1) == Swiped.ToAnother) {
+            assertEquals("the one from the left is in the middle, who was there is on the right", before.take(2), b.row.drop(1))
+            seen += b.key
+            before = b.row
+        }
+        assertEquals("nobody is left on that side, and one swipe more has put all away", null, before.first())
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertTrue("three are to be seen again", b.row.all { it != null })
+        assertEquals(before[1], b.key)
+        while (b.swipe(1) == Swiped.ToAnother) seen += b.key
+        b.reveal()
+        // The one that has gone round to the other side stands there in the bubble
+        b.swipe(1)
+        seen += b.key
+        assertEquals(all.mapTo(HashSet<String?>()) { it.key }, seen.toSet())
+    }
+
+    @Test
+    fun `an open island goes on with whoever had no room`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, timer, watch, card("chat"), card("mail")))
+        b.turnTo("chat")
+        assertEquals("only an open one", "song", b.key)
+        b.tap()
+        val others = b.scene.value.others.map { it.key }
+        b.turnTo(others[2])
+        assertEquals(Stage.Card, b.stage)
+        assertEquals(others[2], b.key)
+        assertEquals("those after it follow", others[3], b.scene.value.others.first().key)
+        assertEquals(4, b.scene.value.others.size)
+    }
+
+    @Test
+    fun `whoever leads the strip gets a neighbour on both sides`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, timer, watch))
+        assertEquals(listOf("watch", "song", "timer"), b.row)
+        b.swipe(1)
+        assertEquals("a swipe rearranges nothing", listOf("song", "timer", null), b.row)
+        b.show(listOf(song.copy(mediaPositionMs = 5_000L), timer, watch))
+        assertEquals("nor does an update", listOf("song", "timer", null), b.row)
+        b.show(listOf(song, timer, watch, card("chat")))
+        assertTrue(b.row.all { it != null })
+        assertEquals("timer", b.key)
+        // The app of the middle one is opened and takes it away: its neighbour follows
+        val right = b.row.last()
+        b.leave("timer")
+        assertEquals(right, b.key)
+        b.show(listOf(song, watch, card("chat")))
+        pass(IslandBrain.OPENED_MS + 1)
+        assertEquals(right, b.key)
+        assertTrue(b.row.all { it != null })
+    }
+
+    @Test
+    fun `a message that opens by itself goes to its bubble afterwards`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song))
-        assertNull(bubble())
+        b.show(listOf(song, timer))
+        val chat = card("chat")
+        b.show(listOf(song, timer, chat))
+        b.open("chat")
+        assertEquals(Stage.Card, b.stage)
+        assertEquals("chat", b.key)
+        assertEquals("the middle stays at the lens meanwhile", "timer", b.scene.value.others.first().key)
+        pass(IslandBrain.OPEN_MS + 1)
+        assertEquals(listOf("chat", "timer", "song"), b.row)
+        // Taken up by the user it keeps the middle
+        b.show(listOf(song, timer, card("chat", at = 2L)))
+        b.open("chat")
+        b.engage()
+        b.close()
+        assertEquals(listOf("song", "chat", "timer"), b.row)
+    }
+
+    @Test
+    fun `a ringing call takes the middle, and without bubbles all news does`() {
+        brain(BrainRules(autoHide = false)) { b ->
+            b.show(listOf(song))
+            b.show(listOf(song, timer))
+            b.show(listOf(song, timer, ringing))
+            assertEquals("call", b.key)
+        }
+        brain(BrainRules(autoHide = false, bubbles = false)) { b ->
+            b.show(listOf(song))
+            b.show(listOf(song, timer))
+            b.show(listOf(song, timer, watch))
+            assertEquals(listOf(null, "watch", null), b.row)
+        }
     }
 
     @Test

@@ -17,10 +17,12 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
 
 - Viên nhỏ ở camera cho tin nhắn, nhạc từ mọi app, cuộc gọi, hẹn giờ, ghi âm, chỉ đường, tải xuống, sạc pin và nhiều thứ
   khác. Chạm vào là mở thành thẻ kính với các nút của app
-- Khi có việc thứ hai cùng chạy, nó tách ra như giọt nước thành bong bóng tròn bên cạnh. Chạm bong bóng để hai cái đổi chỗ
-  (tắt được, ảnh bìa xoay như đĩa than khi phát nhạc cũng tắt được)
-- Vuốt trái hoặc phải để sang thông báo kế bên, vuốt ngược lại để về đúng cái cũ. Vuốt quá cái cuối cùng thì đảo chui hẳn ra
-  sau camera, không để lại gì nên không ám màn
+- Việc thứ hai cùng chạy tách ra như giọt nước thành bong bóng tròn bên phải, việc thêm nữa ở bên trái. Chạm bong bóng để nó
+  đổi chỗ với cái ở giữa (tắt được, ảnh bìa xoay khi phát nhạc cũng tắt được)
+- Vuốt trái hoặc phải để lần lượt xem tất cả thông báo, vuốt ngược lại để về đúng cái cũ: bong bóng hai bên cho thấy cái kế
+  tiếp ở mỗi phía. Vuốt quá cái cuối cùng thì đảo chui hẳn ra sau camera, không để lại gì nên không ám màn
+- Khi mở, các việc khác xếp bên dưới thẻ đầu, vừa màn hình bao nhiêu hiện bấy nhiêu; dòng cuối cho biết còn mấy cái nữa và
+  chạm vào là xem tiếp
 - Tắt đảo gốc và Live Alerts của ColorOS khi đang chạy, ẩn icon thanh trạng thái nằm sau đảo
 - Khi xoay ngang, đảo hiện và ẩn cùng thanh trạng thái, thanh này được giữ lại khi bạn đang dùng đảo. Lúc ẩn đảo là một vòng
   tròn nhỏ có ảnh ở giữa thanh

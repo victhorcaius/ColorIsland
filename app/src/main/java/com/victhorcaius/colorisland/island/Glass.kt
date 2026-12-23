@@ -106,13 +106,14 @@ internal class WindowGlass(private val host: View) : GlassMaker {
     private class Pane(private val drawable: Drawable, private val blur: Float) : GlassPane {
         private val radius = drawable.javaClass.getMethod("setBlurRadius", Int::class.javaPrimitiveType)
         private val corner = drawable.javaClass.getMethod("setCornerRadius", Float::class.javaPrimitiveType)
-        private var lastRadius = -1
+        private var lastRadius = 0
         private var lastCorner = -1f
 
         override fun draw(canvas: Canvas, e: Extent, strength: Float, seen: Float) {
-            if (!canvas.isHardwareAccelerated) return
+            if (!canvas.isHardwareAccelerated || strength * seen < 0.01f) return
             quietly {
-                val wanted = (blur * strength).toInt()
+                // Always the same: what is blurred alike is blurred only once by the system, however many cards there are
+                val wanted = blur.toInt()
                 if (wanted != lastRadius) radius.invoke(drawable, wanted)
                 if (e.radius != lastCorner) corner.invoke(drawable, e.radius)
                 lastRadius = wanted

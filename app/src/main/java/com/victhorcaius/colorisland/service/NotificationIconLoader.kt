@@ -15,12 +15,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.LruCache
 import androidx.core.graphics.drawable.toBitmap
 import com.victhorcaius.colorisland.util.runCatchingLogged
+import kotlin.math.roundToInt
 
 private const val TAG = "ColorIslandNotificationListener"
 private const val ICON_BITMAP_SIZE = 96
@@ -98,7 +100,7 @@ internal class NotificationIconLoader(private val context: Context) {
         extras.get(Notification.EXTRA_LARGE_ICON_BIG).toBitmapOrNull()?.let { return it }
         runCatchingLogged(TAG, "LoadLargeIconBitmap failed") {
             notification.getLargeIcon()?.loadDrawable(context)
-                ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
+                ?.let { square(it, LARGE_ICON_BITMAP_SIZE) }
         }?.let { return it }
         return runCatchingLogged(TAG, "LoadMessagingStyleAvatar failed") {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return@runCatchingLogged null
@@ -112,8 +114,22 @@ internal class NotificationIconLoader(private val context: Context) {
                 lastMessage?.getParcelable("sender_person") as? Person
             }
             sender?.icon?.loadDrawable(context)
-                ?.toBitmap(width = LARGE_ICON_BITMAP_SIZE, height = LARGE_ICON_BITMAP_SIZE)
+                ?.let { square(it, LARGE_ICON_BITMAP_SIZE) }
         }
+    }
+
+    /** The middle of the picture, never squeezed: some apps send a round face on an oblong picture. */
+    private fun square(drawable: Drawable, size: Int): Bitmap {
+        val width = drawable.intrinsicWidth
+        val height = drawable.intrinsicHeight
+        if (width <= 0 || height <= 0 || width == height) return drawable.toBitmap(size, size)
+        val scale = maxOf(size / width.toFloat(), size / height.toFloat())
+        val w = (width * scale).roundToInt()
+        val h = (height * scale).roundToInt()
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        drawable.setBounds((size - w) / 2, (size - h) / 2, (size - w) / 2 + w, (size - h) / 2 + h)
+        drawable.draw(Canvas(out))
+        return out
     }
 
     fun action(action: Notification.Action, packageName: String): Bitmap? {

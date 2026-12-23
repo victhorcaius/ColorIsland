@@ -12,6 +12,7 @@ package com.victhorcaius.colorisland.xposed;
 import android.os.Handler;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +28,7 @@ import de.robv.android.xposed.XposedHelpers;
  */
 final class BarEvents {
     private static final String QUEUE = "com.android.systemui.statusbar.CommandQueue";
+    private static final String MODE = "com.android.systemui.statusbar.data.repository.StatusBarModePerDisplayRepositoryImpl";
     private static final String AUTO_HIDE = "com.android.systemui.statusbar.phone.AutoHideController";
     /** WindowInsets.Type.statusBars() */
     private static final int STATUS_BARS = 1;
@@ -78,6 +80,17 @@ final class BarEvents {
                 set(((Integer) args[WANTED_ARGUMENT] & STATUS_BARS) != 0, null);
             }
         }).size();
+        // A bar that leaves because its time is over is not told through the queue: system UI ends that by itself
+        Class<?> mode = XposedHelpers.findClassIfExists(MODE, loader);
+        if (mode != null) for (Method method : mode.getDeclaredMethods()) {
+            if (method.getParameterCount() != 0 || !method.getName().startsWith("clearTransient")) continue;
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    set(null, false);
+                }
+            });
+        }
         try {
             hookHiding();
         } catch (Throwable error) {
@@ -123,7 +136,8 @@ final class BarEvents {
                 XposedBridge.hookAllMethods(hide.getClass(), "run", new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam run) {
-                        if (held && isHide(run.thisObject)) run.setResult(null);
+                        if (!isHide(run.thisObject)) return;
+                        if (held) run.setResult(null); else set(null, false);
                     }
                 });
             }

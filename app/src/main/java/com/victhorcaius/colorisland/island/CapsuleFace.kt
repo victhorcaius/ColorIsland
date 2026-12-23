@@ -151,14 +151,10 @@ internal val LocalSpin = compositionLocalOf { true }
 /** A cover is a soft square as in ColorOS, or a disc that turns while the music plays; everything else is round. */
 @Composable
 internal fun CapsulePicture(card: IslandNotification, picture: Bitmap, size: Dp, round: Boolean = false) {
-    val cover = card.mode == IslandMode.Music
-    if (!cover || !LocalSpin.current) return Picture(picture, size, if (cover && !round) iconShape(size) else CircleShape)
+    if (card.mode != IslandMode.Music) return Picture(picture, size, CircleShape)
+    if (!LocalSpin.current) return CoverImage(picture, size, if (round) CircleShape else iconShape(size))
     val seconds = rememberSeconds(card.mediaIsPlaying && LocalAwake.current)
-    Box(contentAlignment = Alignment.Center) {
-        Picture(picture, size, CircleShape, Modifier.graphicsLayer { rotationZ = seconds() * SPIN_DEGREES % 360f })
-        // The hole of a record, just enough to see that it is one
-        Box(Modifier.size(size * 0.17f).clip(CircleShape).background(Ink.Body))
-    }
+    CoverImage(picture, size, CircleShape, Modifier.graphicsLayer { rotationZ = seconds() * SPIN_DEGREES % 360f })
 }
 
 private const val SPIN_DEGREES = 45f

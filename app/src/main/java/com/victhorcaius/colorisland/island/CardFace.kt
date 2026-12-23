@@ -125,7 +125,9 @@ internal class CardStage(
     val onDone: () -> Unit,
     val onTouched: () -> Unit,
     /** The list of speakers and headphones was asked for. */
-    val onOutput: (IslandNotification) -> Unit = {}
+    val onOutput: (IslandNotification) -> Unit = {},
+    /** Of a message; those below the first card are shorter, so that all of them find room. */
+    val lines: Int = 5
 )
 
 /** An open event, laid out as on a card of ColorOS. The glass under it is drawn by whoever shows it. */
@@ -234,7 +236,7 @@ private fun MessageBody(card: IslandNotification, stage: CardStage) {
             val text = card.bigText.ifBlank { card.text }
             if (text.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                Line(text, 14.5.sp, Color(0xFFD5D8DD), FontWeight.Normal, lines = 5, height = 1.36.em)
+                Line(text, 14.5.sp, Color(0xFFD5D8DD), FontWeight.Normal, lines = stage.lines, height = 1.36.em)
             }
         }
         card.media.lastOrNull { it.inLatestMessage }?.still?.let {
@@ -372,7 +374,7 @@ private fun Cover(card: IslandNotification, size: Dp, color: Color) {
 @Composable
 private fun CoverPicture(cover: Bitmap?, size: Dp, card: IslandNotification, color: Color) {
     val shape = RoundedCornerShape(size * 0.18f)
-    if (cover != null) Picture(cover, size, shape)
+    if (cover != null) CoverImage(cover, size, shape)
     else Box(Modifier.size(size).clip(shape).background(Ink.Pane), Alignment.Center) {
         Icon(signOf(card).icon, null, Modifier.size(size * 0.5f), color)
     }

@@ -18,10 +18,13 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 
 - Capsule at the camera for messages, music from any app, calls, timers, recordings, navigation, downloads, charging and
   more. Tap it and it opens into a glass card with the buttons of the app
-- A second thing that goes on comes loose as a round bubble beside the capsule, like a drop. Tap it and the two change
-  places (can be switched off, and so can the cover that turns like a record while music plays)
-- Swipe left or right for the next notification and back again for the one before. Past the last one the island goes
-  completely behind the camera, so nothing burns in
+- A second thing that goes on comes loose as a round bubble on the right of the capsule, like a drop, a further one on the
+  left. Tap a bubble and it changes places with the middle (can be switched off, and so can the cover that turns while music
+  plays)
+- Swipe left or right for the next one and back again for the one before, through all of them: the bubbles show who comes
+  next on either side. Past the last one the island goes completely behind the camera, so nothing burns in
+- An open island lists the others below the first card, as many as the screen holds; a line below says how many more there
+  are and leads to them
 - Turns off the island and the Live Alerts of ColorOS while it runs, and hides status bar icons that would be behind it
 - With the phone on its side it comes and goes with the status bar, which stays while you use the island. Put away it is a
   small round picture in the middle of the bar

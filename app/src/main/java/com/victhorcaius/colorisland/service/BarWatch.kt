@@ -20,17 +20,19 @@ import com.victhorcaius.colorisland.util.SideThread
 import com.victhorcaius.colorisland.util.screenBoundsOf
 
 /**
- * Whether the status bar is on the screen, read from the window list. Only for as long as the module does not tell, which
- * knows it sooner. Watches while [watch] says so: on a screen that lies on its side.
+ * Whether the status bar is on the screen, read from the window list. The module knows it sooner; this fills in for it, and
+ * notices a bar that left without a word. Watches while [watch] says so: on a screen that lies on its side.
  */
 internal class BarWatch(
     private val service: AccessibilityService,
     private val windows: WindowManager,
     private val handler: Handler,
-    private val onChange: (Boolean) -> Unit
+    private val onChange: (Listed) -> Unit
 ) {
     private val side = SideThread("status-bar")
     private var watching = false
+    private var last = Listed.Unknown
+    private var missed = 0
 
     private val again = object : Runnable {
         override fun run() {
@@ -43,7 +45,10 @@ internal class BarWatch(
         if (watching == on) return
         watching = on
         handler.removeCallbacks(again)
-        if (on) handler.post(again) else onChange(false)
+        last = Listed.Unknown
+        missed = 0
+        onChange(last)
+        if (on) handler.post(again)
     }
 
     fun refresh() {
@@ -57,8 +62,20 @@ internal class BarWatch(
                 val b = Rect().also(window::getBoundsInScreen)
                 FullscreenRules.isStatusBar(SystemWindowBounds(b.left, b.top, b.right, b.bottom, false), screen.width(), screen.height())
             }
-            handler.post { if (watching) onChange(shown) }
+            handler.post { if (watching) take(shown) }
         }
+    }
+
+    private fun take(shown: Boolean) {
+        val now = next(last, shown, missed)
+        missed = if (shown) 0 else missed + 1
+        if (now == last) {
+            // Looks again soon instead of believing a single reading
+            if (now == Listed.There && !shown) handler.postDelayed(::refresh, AGAIN_MS)
+            return
+        }
+        last = now
+        onChange(now)
     }
 
     fun stop() {
@@ -66,7 +83,30 @@ internal class BarWatch(
         side.stop()
     }
 
-    private companion object {
-        const val POLL_MS = 600L
+    enum class Listed {
+        /** Not seen yet: a phone that never lists its bar must not lose the island because of that. */
+        Unknown,
+        There,
+        Gone
+    }
+
+    companion object {
+        private const val POLL_MS = 600L
+        private const val AGAIN_MS = 120L
+
+        /** [missed] readings before this one did not find the bar. */
+        fun next(last: Listed, shown: Boolean, missed: Int): Listed = when {
+            shown -> Listed.There
+            last == Listed.There && missed == 0 -> Listed.There
+            last == Listed.There -> Listed.Gone
+            else -> last
+        }
+
+        /** [told] by the module, null when it does not tell. */
+        fun shown(told: Boolean?, listed: Listed): Boolean = when (told) {
+            null -> listed == Listed.There
+            true -> listed != Listed.Gone
+            false -> false
+        }
     }
 }

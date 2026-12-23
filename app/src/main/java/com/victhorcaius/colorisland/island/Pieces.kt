@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -57,11 +60,12 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TimerRings
 import com.victhorcaius.colorisland.util.ArtworkPalette
+import com.victhorcaius.colorisland.util.Letterbox
 import com.victhorcaius.colorisland.util.quietly
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.sin
 
 /** The island's own colours. The body is always pure black: those pixels are off, so nothing is left behind on the panel. */
 internal object Ink {
@@ -115,6 +119,19 @@ internal fun Line(
 internal fun Picture(bitmap: Bitmap?, size: Dp, shape: Shape = CircleShape, modifier: Modifier = Modifier) {
     val image = remember(bitmap) { bitmap?.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } } } ?: return
     Image(image, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
+}
+
+/** A cover without the black bars that a still from a video brings along. */
+@Composable
+internal fun CoverImage(bitmap: Bitmap, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
+    val area by produceState(Letterbox.known(bitmap), bitmap) {
+        value = Letterbox.known(bitmap) ?: withContext(Dispatchers.Default) { Letterbox.area(bitmap) }
+    }
+    val image = remember(bitmap) { bitmap.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } } } ?: return
+    val painter = remember(image, area) {
+        area?.let { BitmapPainter(image, IntOffset(it.left, it.top), IntSize(it.width, it.height)) } ?: BitmapPainter(image)
+    }
+    Image(painter, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
 }
 
 /** Round for people and covers in the capsule, a soft square for apps. */

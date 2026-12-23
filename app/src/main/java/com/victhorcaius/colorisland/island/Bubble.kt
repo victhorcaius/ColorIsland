@@ -11,6 +11,7 @@ package com.victhorcaius.colorisland.island
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -42,19 +43,18 @@ import kotlinx.coroutines.delay
 /** Between the capsule and the bubble beside it once it has come loose. */
 internal val IslandFrame.bubbleGap: Float get() = 5f * density
 
-/** What the bubble takes to the right of the capsule. */
+/** What a bubble takes beside the capsule. */
 internal val IslandFrame.bubbleReach: Float get() = bubbleGap + capsuleHeight
 
 private val Drop = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 
 /**
- * The second thing that goes on: a round bubble that comes loose from the capsule like a drop, and runs back into it when
- * it is over. Together they look like a lying "i". A third one waits behind; there is never more than one bubble.
+ * Another thing that goes on: a round bubble that comes loose from the capsule like a drop, and runs back into it when it
+ * is over. [side] 1 is the one on the right, -1 the one on the left; a swipe brings the next ones along.
  */
 @Composable
-internal fun Bubble(card: IslandNotification?, blob: Blob, frame: IslandFrame, slow: Float) {
+internal fun Bubble(card: IslandNotification?, blob: Blob, out: Animatable<Float, AnimationVector1D>, side: Float, frame: IslandFrame, slow: Float) {
     fun ms(base: Int) = (base * slow).toInt().coerceAtLeast(1)
-    val out = blob.bubble
     var kept by remember { mutableStateOf(card) }
     if (card != null && kept != card) kept = card
     LaunchedEffect(card != null) {
@@ -78,7 +78,7 @@ internal fun Bubble(card: IslandNotification?, blob: Blob, frame: IslandFrame, s
     val shown = kept ?: return
     val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {
-        if (out.value > 0f && blob.seen.value > 0f) drop(path, blob, frame)
+        if (out.value > 0f && blob.seen.value > 0f) drop(path, blob, out.value, side, frame)
     }
     val size = with(LocalDensity.current) { frame.capsuleHeight.toDp() }
     Box(
@@ -89,7 +89,7 @@ internal fun Bubble(card: IslandNotification?, blob: Blob, frame: IslandFrame, s
             val s = 0.6f + 0.4f * p
             scaleX = s
             scaleY = s
-            translationX = bubbleCentre(e, frame, p) - this.size.width / 2f
+            translationX = bubbleCentre(e, frame, p, side) - this.size.width / 2f
             translationY = (e.top + e.bottom) / 2f - this.size.height / 2f
         },
         Alignment.Center
@@ -109,35 +109,38 @@ private fun BubbleSign(card: IslandNotification, size: Dp) {
 
 private fun bubbleRadius(frame: IslandFrame, p: Float) = frame.capsuleHeight / 2f * (0.72f + 0.28f * p.coerceIn(0f, 1f))
 
-private fun bubbleCentre(e: Extent, frame: IslandFrame, p: Float): Float {
-    val from = e.right - e.height / 2f
-    val to = e.right + frame.bubbleGap + frame.capsuleHeight / 2f
+private fun bubbleCentre(e: Extent, frame: IslandFrame, p: Float, side: Float): Float {
+    val edge = if (side > 0f) e.right else e.left
+    val from = edge - side * e.height / 2f
+    val to = edge + side * (frame.bubbleGap + frame.capsuleHeight / 2f)
     return from + (to - from) * p
 }
 
 /** The bubble and, as long as they are close, the neck between the two. */
-private fun DrawScope.drop(path: Path, blob: Blob, frame: IslandFrame) {
+private fun DrawScope.drop(path: Path, blob: Blob, p: Float, side: Float, frame: IslandFrame) {
     val e = blob.extent(frame)
-    val p = blob.bubble.value
     val y = (e.top + e.bottom) / 2f
     val r2 = bubbleRadius(frame, p)
-    val x2 = bubbleCentre(e, frame, p)
+    val x2 = bubbleCentre(e, frame, p, side)
     val alpha = blob.seen.value
     drawCircle(Ink.Body, r2, Offset(x2, y), alpha)
+    val edge = if (side > 0f) e.right else e.left
     val r1 = e.height / 2f
-    val x1 = e.right - r1
+    val x1 = edge - side * r1
     // 0 while they still overlap, 1 when the neck tears
-    val apart = ((x2 - r2 - e.right) / (frame.bubbleGap * 0.86f)).coerceIn(0f, 1f)
-    if (x2 <= x1 || apart >= 1f) return
+    val apart = ((side * (x2 - edge) - r2) / (frame.bubbleGap * 0.86f)).coerceIn(0f, 1f)
+    if (side * (x2 - x1) <= 0f || apart >= 1f) return
     val open = (1f - apart)
     val a = (18f + 40f * open) * PI.toFloat() / 180f
     val thin = minOf(r1, r2) * 0.62f * open * open
-    val mid = (x1 + r1 * cos(a) + x2 - r2 * cos(a)) / 2f
+    val near = x1 + side * r1 * cos(a)
+    val far = x2 - side * r2 * cos(a)
+    val mid = (near + far) / 2f
     path.rewind()
-    path.moveTo(x1 + r1 * cos(a), y - r1 * sin(a))
-    path.quadraticTo(mid, y - thin, x2 - r2 * cos(a), y - r2 * sin(a))
-    path.lineTo(x2 - r2 * cos(a), y + r2 * sin(a))
-    path.quadraticTo(mid, y + thin, x1 + r1 * cos(a), y + r1 * sin(a))
+    path.moveTo(near, y - r1 * sin(a))
+    path.quadraticTo(mid, y - thin, far, y - r2 * sin(a))
+    path.lineTo(far, y + r2 * sin(a))
+    path.quadraticTo(mid, y + thin, near, y + r1 * sin(a))
     path.close()
     drawPath(path, Ink.Body, alpha)
 }

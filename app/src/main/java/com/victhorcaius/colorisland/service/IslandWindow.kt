@@ -20,13 +20,18 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -183,6 +188,8 @@ internal class IslandWindow(
     }
 }
 
+private val Unread = Modifier.clearAndSetSemantics { }
+
 private class IslandHostView(
     context: Context,
     private val onOutside: () -> Unit,
@@ -206,19 +213,32 @@ private class IslandHostView(
 
     @Composable
     override fun Content() {
-        CompositionLocalProvider(LocalGlass provides glass) { body?.invoke() }
+        CompositionLocalProvider(LocalGlass provides glass) {
+            Box(Modifier.fillMaxSize().then(if (read) Modifier else Unread)) { body?.invoke() }
+        }
     }
+
+    /**
+     * Somebody has the screen read to them. Without that the island keeps quiet: its own service counts as an accessibility
+     * service, for which Compose would go through all cards again and again, most of all while they open.
+     */
+    private var read by mutableStateOf(false)
+    private val accessibility = context.getSystemService(AccessibilityManager::class.java)
+    private val exploring = AccessibilityManager.TouchExplorationStateChangeListener { read = it }
 
     private val glass = WindowGlass(this)
 
     override fun onAttachedToWindow() {
         glass.attach()
+        read = accessibility.isTouchExplorationEnabled
+        accessibility.addTouchExplorationStateChangeListener(exploring)
         super.onAttachedToWindow()
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         glass.detach()
+        accessibility.removeTouchExplorationStateChangeListener(exploring)
     }
 
     override fun getAccessibilityClassName(): CharSequence = javaClass.name
