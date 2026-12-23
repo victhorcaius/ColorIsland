@@ -11,6 +11,8 @@ import android.media.AudioDeviceInfo
 import com.victhorcaius.colorisland.data.ColorIslandNotificationRepository
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
+import io.mockk.every
+import io.mockk.mockk
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -178,6 +180,20 @@ class MediaCardPatchTest {
         assertEquals(90_000L, jumped.mediaPositionMs)
         assertEquals(130_000L, jumped.mediaPositionAt)
         assertEquals(130_000L, MediaCardPatch.apply(at, told(40_000L, 130_000L, playing = false)).mediaPositionAt)
+    }
+
+    @Test
+    fun `while the player loads the song stands still`() {
+        fun state(code: Int, speed: Float) = mockk<android.media.session.PlaybackState>().also {
+            every { it.state } returns code
+            every { it.playbackSpeed } returns speed
+        }
+        assertEquals(1.25f, songSpeed(state(android.media.session.PlaybackState.STATE_PLAYING, 1.25f)))
+        assertEquals(0f, songSpeed(state(android.media.session.PlaybackState.STATE_BUFFERING, 1f)))
+        assertEquals(0f, songSpeed(null))
+        val loading = card(title = "Same", text = "By").copy(mediaPositionMs = 5_000L, mediaPositionAt = 100_000L, mediaSpeed = 0f, mediaIsPlaying = true)
+        val playing = MediaCardPatch.apply(loading, MediaSnapshot("com.player", "Same", "By", null, null, 5_000L, true, positionAt = 103_000L))
+        assertEquals("it begins only now", 103_000L, playing.mediaPositionAt)
     }
 
     @Test

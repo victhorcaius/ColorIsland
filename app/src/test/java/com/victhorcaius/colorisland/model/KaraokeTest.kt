@@ -74,11 +74,10 @@ class KaraokeTest {
         {"text":"","start":2500,"end":2500,"words":[]}]}"""
 
     @Test
-    fun `word times count only for the same recording`() {
-        fun parse(answer: String, seconds: Int? = 201) = WordLyrics.parse(answer, "Some Singer - Some Song (Official Video)", "SomeSingerVEVO", seconds)
-        assertEquals(listOf(LyricWord(0, 1_000, 1_400), LyricWord(4, 1_500, 2_000)), parse(answer())!!.first().words)
-        assertNull("a film with an intro is longer", parse(answer(), 220))
-        assertNull(parse(answer(), null))
+    fun `word times count only for the same song`() {
+        fun parse(answer: String) = WordLyrics.parse(answer, "Some Singer - Some Song (Official Video)", "SomeSingerVEVO")
+        assertEquals(listOf(LyricWord(0, 1_000, 1_400), LyricWord(4, 1_500, 2_000)), parse(answer())!!.lines.first().words)
+        assertEquals(200f, parse(answer())!!.seconds)
         assertNull(parse(answer(level = "line")))
         assertNull(parse(answer(artist = "Nobody Else")))
         assertNull(parse("no json"))

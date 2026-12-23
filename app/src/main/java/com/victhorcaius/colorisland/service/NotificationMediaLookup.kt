@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.SystemClock
 import com.victhorcaius.colorisland.util.isPlayingLike
 import com.victhorcaius.colorisland.util.runCatchingLogged
+import com.victhorcaius.colorisland.util.songSpeed
 
 private const val TAG = "ColorIslandNotificationListener"
 
@@ -92,7 +93,7 @@ internal class NotificationMediaLookup(
             artwork = artwork,
             positionMs = state?.estimatedPosition(),
             positionAt = SystemClock.elapsedRealtime(),
-            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            speed = songSpeed(state),
             durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 },
             isPlaying = isPlayingLike(state?.state),
             title = title,

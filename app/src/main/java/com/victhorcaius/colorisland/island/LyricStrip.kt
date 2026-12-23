@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,6 +70,9 @@ import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.Karaoke
 import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.MusicLyricsMatcher
+import com.victhorcaius.colorisland.model.SongWords
+import com.victhorcaius.colorisland.model.Trust
+import com.victhorcaius.colorisland.util.LyricOffsets
 import com.victhorcaius.colorisland.util.MusicLyricsRepository
 import com.victhorcaius.colorisland.util.quietly
 import kotlin.math.PI
@@ -97,40 +101,54 @@ internal fun rememberSongClock(card: IslandNotification?): SongClock? {
     }
 }
 
+/** The words of a song, ready to be sung. */
+@Stable
+internal class Song(val karaoke: Karaoke, val trust: Trust, val key: String) {
+    /** Milliseconds it is sung later than its lyrics say; null when nobody knows. */
+    @Composable
+    fun later(): Long? {
+        val told by LyricOffsets.all.collectAsState()
+        return told[key] ?: if (trust == Trust.Open) null else 0L
+    }
+}
+
 /** The words of the song on [card] once they are found, null as long as there are none. */
 @Composable
-internal fun rememberKaraoke(card: IslandNotification?, own: ((IslandNotification) -> List<LyricLine>)? = null): Karaoke? {
-    val lines by produceState(emptyList<LyricLine>(), card?.title, card?.text, card?.mediaDurationMs, own) {
+internal fun rememberSong(card: IslandNotification?, own: ((IslandNotification) -> List<LyricLine>)? = null): Song? {
+    val words by produceState<SongWords?>(null, card?.title, card?.text, card?.mediaDurationMs, own) {
         // Not the words of the song before
-        value = emptyList()
+        value = null
         if (card == null) return@produceState
         if (own != null) {
-            value = own(card)
+            value = SongWords(own(card), Trust.Sure)
             return@produceState
         }
         val query = MusicLyricsMatcher.resolveTrackQuery(card.title, card.text, durationMs = card.mediaDurationMs)
         // A player tells title, singer and length one after the other
         if (!MusicLyricsRepository.settled(query)) delay(SETTLE_MS)
         for (pause in longArrayOf(4_000L, 15_000L, 0L)) {
-            value = MusicLyricsRepository.getSyncedLyrics(query, networkAllowed = true).orEmpty()
-            if (value.isNotEmpty() || pause == 0L || MusicLyricsRepository.settled(query)) break
+            value = MusicLyricsRepository.getSyncedLyrics(query, networkAllowed = true)
+            if (value != null || pause == 0L || MusicLyricsRepository.settled(query)) break
             delay(pause)
         }
     }
-    return remember(lines) { Karaoke.of(lines) }
+    return remember(words) {
+        val found = words ?: return@remember null
+        Karaoke.of(found.lines)?.let { Song(it, found.trust, card?.let(LyricOffsets::key).orEmpty()) }
+    }
 }
 
 private const val SETTLE_MS = 500L
 
-/** Moves on with the song: every frame while something is sung, else only now and then. */
+/** Moves on with the song: every frame while something is sung, else only now and then. [later]: see [Song.later]. */
 @Composable
-internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean): State<Long> {
-    val now = remember(clock) { mutableLongStateOf(clock?.now() ?: 0L) }
+internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean, later: Long): State<Long> {
+    val now = remember(clock) { mutableLongStateOf((clock?.now() ?: 0L) - later) }
     val awake = LocalAwake.current
-    LaunchedEffect(clock, karaoke, on, awake) {
+    LaunchedEffect(clock, karaoke, on, awake, later) {
         if (clock == null || karaoke == null) return@LaunchedEffect
         while (true) {
-            val ms = clock.now()
+            val ms = clock.now() - later
             now.longValue = ms
             if (!on || !awake || !clock.runs) break
             val part = karaoke.parts.getOrNull(karaoke.at(ms + EARLY_MS))
@@ -257,7 +275,11 @@ private fun DrawScope.fade(x: Float, width: Float, room: Float, soft: Float) {
  */
 @Composable
 internal fun LyricStrip(card: IslandNotification?, on: Boolean, two: Boolean, blob: Blob, frame: IslandFrame, slow: Float, own: ((IslandNotification) -> List<LyricLine>)?) {
-    val karaoke = rememberKaraoke(card, own)
+    val found = rememberSong(card, own)
+    val karaoke = found?.karaoke
+    val told = found?.later()
+    var later by remember { mutableLongStateOf(0L) }
+    if (told != null) later = told
     val present = rememberSongClock(card)
     // It goes on running while the words leave
     var past by remember { mutableStateOf(present) }
@@ -272,11 +294,11 @@ internal fun LyricStrip(card: IslandNotification?, on: Boolean, two: Boolean, bl
             lingers = false
         }
     }
-    val wanted = on && lingers && karaoke != null && present != null
+    val wanted = on && lingers && told != null && present != null
         var last by remember { mutableStateOf<Karaoke?>(null) }
     if (karaoke != null) last = karaoke
     val song = karaoke ?: last
-    val now = rememberMoment(clock, song, wanted)
+    val now = rememberMoment(clock, song, wanted, later)
     val current by remember(song, now) { derivedStateOf { song?.at(now.value + EARLY_MS) ?: -1 } }
     val here = wanted && current >= 0
     val out = remember { Animatable(0f) }

@@ -20,8 +20,6 @@ import org.json.JSONObject
  * length.
  */
 object SongGuess {
-    /** Off by more than this the words would come at the wrong time. */
-    private const val MAX_OFF_SEC = 10
     private const val MAX_TRIES = 4
 
     private val BRACKETS = Regex("""[\[(【「『{]([^\])】」』}]*)[\])】」』}]""")
@@ -84,34 +82,39 @@ object SongGuess {
         return share(strip(song), said, run) >= 0.75f && share(singer, said, run) >= 0.5f
     }
 
-    /** The timed words of whichever answer fits best, null when none does. */
-    fun pick(answer: String, title: String, channel: String, seconds: Int?): List<LyricLine>? {
-        val list = runCatching { JSONArray(answer) }.getOrNull() ?: return null
+    /** Another way to sing it has other times. */
+    private val KIND = Regex(
+        """(?<!\p{L})(?:remix|mix|live|sped\s*up|speed\s*up|slowed|reverb|cover|karaoke|instrumental|acoustic|nightcore|beat|demo|piano|lo-?fi)(?!\p{L})""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private fun kinds(name: String): Set<String> = KIND.findAll(name).mapTo(HashSet()) { it.value.lowercase().replace(NOT_WORDS, "") }
+
+    /** Everything in an answer of LRCLIB that is this song, whatever its length: one record or a list of them. */
+    fun records(answer: String, title: String, channel: String, seconds: Int?): List<LyricRecord> {
+        val list = runCatching { if (answer.trimStart().startsWith("[")) JSONArray(answer) else JSONArray().put(JSONObject(answer)) }.getOrNull() ?: return emptyList()
         val said = words("$title ${singer(channel)}")
         val run = said.joinToString("")
-        var best: JSONObject? = null
-        var most = 0f
+        val kinds = kinds(title)
+        val out = ArrayList<Pair<Int, LyricRecord>>()
         for (i in 0 until list.length()) {
             val one = list.optJSONObject(i) ?: continue
-            if (one.optString("syncedLyrics").isNullOrBlank() || one.optString("syncedLyrics") == "null") continue
-            val exact = one.optBoolean("hasWordSync", false)
-            val length = one.optDouble("duration", 0.0)
-            val off = if (seconds != null && length > 0.0) abs(length.toInt() - seconds) else 6
-            if (off > MAX_OFF_SEC) continue
-            val song = share(strip(one.optString("trackName")), said, run)
-            val singer = share(one.optString("artistName"), said, run)
+            val synced = one.optString("syncedLyrics")
+            if (synced.isBlank() || synced == "null") continue
+            val name = one.optString("trackName")
+            if (kinds(name) != kinds) continue
+            val length = one.optDouble("duration", 0.0).toFloat().takeIf { it > 0f }
+            val size = words(strip(name)).size
+            val song = share(strip(name), said, run)
             // Nobody says who sings, but a name of several words that lasts just as long is no accident
-            val same = song == 1f && seconds != null && off <= 2 && words(strip(one.optString("trackName"))).size > 2
-            if (song < 0.75f || (singer < 0.5f && !same)) continue
-            // Of two that fit, the longer name is the one that was meant
-            val fit = 40f * song + 20f * singer - 3f * off + words(strip(one.optString("trackName"))).size.coerceAtMost(8) +
-                if (exact) 4 else 0
-            if (best == null || fit > most) {
-                best = one
-                most = fit
-            }
+            val same = song == 1f && size > 2 && seconds != null && length != null && abs(length - seconds) <= 2.5f
+            if (song < 0.75f || (share(one.optString("artistName"), said, run) < 0.5f && !same)) continue
+            val lines = WordLyrics.ofFile(one) ?: LrcParser.parse(synced)
+            if (lines.isNotEmpty()) out += size to LyricRecord(one.optLong("id", -1L - i), length, lines)
         }
-        return best?.let { WordLyrics.ofFile(it) ?: LrcParser.parse(it.optString("syncedLyrics")) }?.takeIf { it.isNotEmpty() }
+        // Of two that fit, the longer name is the one that was meant
+        val longest = out.maxOfOrNull { it.first } ?: return emptyList()
+        return out.filter { it.first * 2 > longest }.map { it.second }
     }
 
     private fun parts(title: String): List<String> {

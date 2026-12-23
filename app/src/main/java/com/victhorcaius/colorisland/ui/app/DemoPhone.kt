@@ -410,6 +410,7 @@ private fun PhoneScreen(
             }
 
             override fun engage() = deck.brain.engage()
+            override fun keep() = deck.brain.keep()
             override fun openShade() {
                 state.shade = true
             }

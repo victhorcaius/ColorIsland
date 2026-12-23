@@ -470,6 +470,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
 
         override fun engage() = brain.engage()
+        override fun keep() = brain.keep()
         override fun openShade() {
             performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         }

@@ -16,6 +16,7 @@ import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.LastCrash
+import com.victhorcaius.colorisland.util.LyricOffsets
 import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
@@ -44,6 +45,7 @@ class ColorIslandApp : Application() {
         AppLanguage.start(this)
         RootShell.init(this)
         DoNotDisturbState.init(this)
+        LyricOffsets.start(this)
         installCrashLogger()
         bypassHiddenApis()
         ModuleLink.side = ListenerCare

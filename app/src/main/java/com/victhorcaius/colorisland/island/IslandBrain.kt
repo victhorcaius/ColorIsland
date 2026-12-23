@@ -276,6 +276,9 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
         restartTimers()
     }
 
+    /** Something on the open card takes its time. */
+    fun keep() = restartTimers()
+
     fun tap() {
         when (_scene.value.stage) {
             Stage.Capsule -> openNow()

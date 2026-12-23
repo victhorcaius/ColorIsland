@@ -9,10 +9,12 @@ package com.victhorcaius.colorisland.util
 
 import android.util.LruCache
 import com.victhorcaius.colorisland.BuildConfig
-import com.victhorcaius.colorisland.model.LyricLine
-import com.victhorcaius.colorisland.model.MusicLyricsMatcher
+import com.victhorcaius.colorisland.model.LyricRecord
+import com.victhorcaius.colorisland.model.LyricTiming
 import com.victhorcaius.colorisland.model.SongGuess
+import com.victhorcaius.colorisland.model.SongWords
 import com.victhorcaius.colorisland.model.TrackLyricsQuery
+import com.victhorcaius.colorisland.model.Trust
 import com.victhorcaius.colorisland.model.WordLyrics
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -29,7 +31,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONObject
 
 /**
  * Fetches and caches time-synced lyrics for the active media track: from lrcmux.dev with word times, from LRCLIB with line times.
@@ -40,15 +41,15 @@ object MusicLyricsRepository {
 
     /** Open to every app that says who it is (github.com/f1nniboy/lrcmux). */
     private const val WORDS_URL = "https://api.lrcmux.dev/get"
-    private const val WORDS_WAIT_MS = 7_000L
+    private const val WORDS_WAIT_MS = 5_000L
     private const val TIMEOUT_MS = 8_000
     private const val CACHE_SIZE = 40
     private val USER_AGENT = "ColorIsland/${BuildConfig.VERSION_NAME} (https://github.com/victhorcaius/ColorIsland)"
 
-    private data class CacheEntry(val lines: List<LyricLine>?)
+    private data class CacheEntry(val words: SongWords?)
 
     private sealed interface FetchOutcome {
-        data class Synced(val lines: List<LyricLine>) : FetchOutcome
+        data class Synced(val words: SongWords) : FetchOutcome
         data object DefinitiveMiss : FetchOutcome
         data object TransientError : FetchOutcome
     }
@@ -56,27 +57,22 @@ object MusicLyricsRepository {
     private val cache = LruCache<String, CacheEntry>(CACHE_SIZE)
     private val cacheLock = Any()
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<List<LyricLine>?>>()
-
-    fun cached(query: TrackLyricsQuery?): List<LyricLine>? {
-        query ?: return null
-        return synchronized(cacheLock) { cache.get(query.cacheKey) }?.lines
-    }
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<SongWords?>>()
 
     /** Whether the answer for this song is known, also when there are no words to it. */
     fun settled(query: TrackLyricsQuery?): Boolean = query == null || synchronized(cacheLock) { cache.get(query.cacheKey) } != null
 
-    suspend fun getSyncedLyrics(query: TrackLyricsQuery?, networkAllowed: Boolean): List<LyricLine>? {
+    suspend fun getSyncedLyrics(query: TrackLyricsQuery?, networkAllowed: Boolean): SongWords? {
         if (query == null) return null
-        synchronized(cacheLock) { cache.get(query.cacheKey) }?.let { return it.lines }
+        synchronized(cacheLock) { cache.get(query.cacheKey) }?.let { return it.words }
         if (!networkAllowed) return null
 
         val key = query.cacheKey
-        val created = CompletableDeferred<List<LyricLine>?>()
+        val created = CompletableDeferred<SongWords?>()
         val existing = inFlight.putIfAbsent(key, created)
         if (existing != null) return existing.await()
 
-        var resolved: List<LyricLine>? = null
+        var resolved: SongWords? = null
         try {
             resolved = withContext(Dispatchers.IO) {
                 val outcome = runSuspendCatchingLogged(TAG, "Music lyrics fetch failed") {
@@ -84,8 +80,8 @@ object MusicLyricsRepository {
                 } ?: FetchOutcome.TransientError
                 when (outcome) {
                     is FetchOutcome.Synced -> {
-                        synchronized(cacheLock) { cache.put(key, CacheEntry(outcome.lines)) }
-                        outcome.lines
+                        synchronized(cacheLock) { cache.put(key, CacheEntry(outcome.words)) }
+                        outcome.words
                     }
                     FetchOutcome.DefinitiveMiss -> {
                         synchronized(cacheLock) { cache.put(key, CacheEntry(null)) }
@@ -101,75 +97,44 @@ object MusicLyricsRepository {
         }
     }
 
-    /** One source knows when each word is sung, the other one knows more songs. Both are asked at once. */
+    /** One source knows when each word is sung, the other one knows more songs and more cuts of them. Both are asked at once. */
     private suspend fun fetchFromNetwork(query: TrackLyricsQuery): FetchOutcome {
-        // Not children of this call: a request that hangs cannot be stopped, and nobody is to wait for it
+        // Not a child of this call: a request that hangs cannot be stopped, and nobody is to wait for it
         val words = background.async { runSuspendCatchingLogged(TAG, "No word times") { wordTimes(query) } }
-        val lines = background.async { runSuspendCatchingLogged(TAG, "No line times") { lineTimes(query) } }
-        withTimeoutOrNull(WORDS_WAIT_MS) { words.await() }?.let {
-            lines.cancel()
-            return FetchOutcome.Synced(it)
+        val records = LinkedHashMap<Long, LyricRecord>()
+        var refused = false
+        var found: SongWords? = null
+        fun take(answer: HttpResult) {
+            if (answer is HttpResult.Success) {
+                SongGuess.records(answer.body, query.title, query.artist, query.durationSec).forEach { records.putIfAbsent(it.id, it) }
+            } else if (answer is HttpResult.Error) refused = refused || answer.transient
+        }
+        val pairs = SongGuess.pairs(query.title, query.artist)
+        // A search brings twenty at most, and the one of this length may not be among them
+        if (query.durationSec != null) pairs.firstOrNull()?.let { (song, singer) ->
+            take(httpGet("$BASE_URL/get?track_name=${encode(song)}&artist_name=${encode(singer)}&duration=${query.durationSec}"))
+        }
+        for (search in SongGuess.searches(query.title, query.artist)) {
+            coroutineContext.ensureActive()
+            take(httpGet("$BASE_URL/search?q=${encode(search)}"))
+            val timed = withTimeoutOrNull(WORDS_WAIT_MS) { words.await() }
+            found = LyricTiming.choose(records.values.toList(), timed, query.durationSec, query.title, query.artist)
+            if (found?.trust == Trust.Sure) break
         }
         words.cancel()
-        return lines.await() ?: FetchOutcome.TransientError
+        AppLogRecorder.i(TAG, "lyrics: ${records.size} records, ${found?.trust ?: "none"}")
+        return found?.let { FetchOutcome.Synced(it) } ?: if (refused) FetchOutcome.TransientError else FetchOutcome.DefinitiveMiss
     }
 
-    private suspend fun wordTimes(query: TrackLyricsQuery): List<LyricLine>? {
-        val seconds = query.durationSec ?: return null
+    private suspend fun wordTimes(query: TrackLyricsQuery): LyricRecord? {
         for ((song, singer) in SongGuess.pairs(query.title, query.artist)) {
             coroutineContext.ensureActive()
-            val answer = httpGet("$WORDS_URL?artist=${encode(singer)}&title=${encode(song)}&duration=$seconds&level=word&strict=true")
+            val answer = httpGet("$WORDS_URL?artist=${encode(singer)}&title=${encode(song)}&level=word&strict=true")
             if (answer !is HttpResult.Success) continue
-            WordLyrics.parse(answer.body, query.title, query.artist, seconds)?.let { return it }
+            WordLyrics.parse(answer.body, query.title, query.artist)?.let { return it }
         }
         return null
     }
-
-    private suspend fun lineTimes(query: TrackLyricsQuery): FetchOutcome {
-        var refused = false
-        // The name of a video is nobody's title as it stands
-        if (!SongGuess.isVideo(query.title)) {
-            coroutineContext.ensureActive()
-            val exact = httpGet(buildExactUrl(query))
-            if (exact is HttpResult.Success) {
-                val obj = quietly { JSONObject(exact.body) }
-                if (obj?.optBoolean("instrumental", false) == true) {
-                    return FetchOutcome.DefinitiveMiss
-                }
-                MusicLyricsMatcher.parseSingleResponse(exact.body)?.let { return FetchOutcome.Synced(it) }
-            } else if (exact is HttpResult.Error && exact.transient) {
-                return FetchOutcome.TransientError
-            }
-
-            coroutineContext.ensureActive()
-            when (val search = httpGet(buildSearchUrl(query.cleanTitle, query.primaryArtist))) {
-                is HttpResult.Success -> MusicLyricsMatcher.pickBestCandidate(search.body, query)?.let { return FetchOutcome.Synced(it) }
-                is HttpResult.Error -> refused = search.transient
-            }
-        }
-        for (words in SongGuess.searches(query.title, query.artist)) {
-            coroutineContext.ensureActive()
-            when (val found = httpGet("$BASE_URL/search?q=${encode(words)}")) {
-                is HttpResult.Success ->
-                    SongGuess.pick(found.body, query.title, query.artist, query.durationSec)?.let { return FetchOutcome.Synced(it) }
-                is HttpResult.Error -> refused = refused || found.transient
-            }
-        }
-        return if (refused) FetchOutcome.TransientError else FetchOutcome.DefinitiveMiss
-    }
-
-    private fun buildExactUrl(query: TrackLyricsQuery): String {
-        val params = buildList {
-            add("track_name=${encode(query.title)}")
-            add("artist_name=${encode(query.artist)}")
-            query.album?.takeIf { it.isNotBlank() }?.let { add("album_name=${encode(it)}") }
-            query.durationSec?.takeIf { it > 0 }?.let { add("duration=$it") }
-        }
-        return "$BASE_URL/get?${params.joinToString("&")}"
-    }
-
-    private fun buildSearchUrl(title: String, artist: String): String =
-        "$BASE_URL/search?track_name=${encode(title)}&artist_name=${encode(artist)}"
 
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 

@@ -85,7 +85,7 @@ private fun asExpected(old: IslandNotification, s: MediaSnapshot): Boolean {
     val now = s.positionMs ?: return false
     if (old.mediaPositionAt <= 0L || s.positionAt <= 0L) return false
     val run = if (old.mediaIsPlaying) ((s.positionAt - old.mediaPositionAt) * old.mediaSpeed).toLong() else 0L
-    return kotlin.math.abs(from + run - now) < 400L
+    return kotlin.math.abs(from + run - now) < 90L
 }
 
 /** Rules for session-backed music cards when an OEM player registers a MediaSession without posting a notification. */
@@ -277,7 +277,7 @@ class MediaSessionWatcher(
             sessionToken = w.controller.sessionToken,
             isSessionInactive = isInactive,
             positionAt = SystemClock.elapsedRealtime(),
-            speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f
+            speed = songSpeed(st)
         )
     }
 
@@ -289,6 +289,10 @@ class MediaSessionWatcher(
         const val PAUSE_CONFIRM_MS = 1200L
     }
 }
+
+/** How fast the song moves on. A player that is loading calls itself playing, but nothing is heard of it. */
+fun songSpeed(state: PlaybackState?): Float =
+    if (state?.state == PlaybackState.STATE_PLAYING) state.playbackSpeed.takeIf { it > 0f } ?: 0f else 0f
 
 /** Where the playhead is now, from the last report (no call into the app). Null when unknown. */
 fun estimatedPositionMs(state: PlaybackState): Long? {

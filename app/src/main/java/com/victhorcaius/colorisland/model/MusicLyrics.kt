@@ -7,9 +7,6 @@
 
 package com.victhorcaius.colorisland.model
 
-import org.json.JSONArray
-import org.json.JSONObject
-import kotlin.math.abs
 
 data class LyricLine(
     val timeMs: Long,
@@ -40,7 +37,6 @@ data class TrackLyricsQuery(
 object MusicLyricsMatcher {
     private const val MIN_SONG_DURATION_SEC = 15
     private const val MAX_SONG_DURATION_SEC = 20 * 60
-    private const val MAX_DURATION_DELTA_SEC = 15
 
     private val TITLE_NOISE_REGEX = Regex(
         """\s*[\[(](?:official\s*(?:music\s*)?(?:video|audio|lyric(?:s)?\s*video|visualizer)|""" +
@@ -57,7 +53,6 @@ object MusicLyricsMatcher {
         RegexOption.IGNORE_CASE
     )
     private val MULTI_ARTIST_SPLIT = Regex("""\s*(?:,|&|\bx\b|\bfeat\.?\b|\bft\.?\b|;|\|)\s*""", RegexOption.IGNORE_CASE)
-    private val NON_ALNUM = Regex("""[^\p{L}\p{N}]+""")
     private val WHITESPACE = Regex("""\s+""")
 
     fun resolveTrackQuery(
@@ -125,69 +120,6 @@ object MusicLyricsMatcher {
         val right = rawTitle.substring(idx + 3).trim()
         if (left.isBlank() || right.isBlank()) return null
         return left to right
-    }
-
-    fun parseSingleResponse(jsonBody: String): List<LyricLine>? {
-        val obj = runCatching { JSONObject(jsonBody) }.getOrNull() ?: return null
-        return parseRecordObject(obj)
-    }
-
-    fun pickBestCandidate(jsonBody: String, query: TrackLyricsQuery): List<LyricLine>? {
-        val array = runCatching { JSONArray(jsonBody) }.getOrNull() ?: return null
-        val wantedTitle = normalizeTokens(query.cleanTitle)
-        val wantedArtist = normalizeTokens(query.primaryArtist)
-        val targetDuration = query.durationSec
-
-        var bestLines: List<LyricLine>? = null
-        var bestScore = Int.MIN_VALUE
-
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val lines = parseRecordObject(obj) ?: continue
-            val candDuration = obj.optDouble("duration", -1.0).takeIf { it > 0.0 }?.toInt()
-            if (targetDuration != null && candDuration != null &&
-                abs(candDuration - targetDuration) > MAX_DURATION_DELTA_SEC
-            ) {
-                continue
-            }
-            val candTitle = normalizeTokens(obj.optString("trackName"))
-            val candArtist = normalizeTokens(obj.optString("artistName"))
-            if (!tokensRelated(wantedTitle, candTitle)) continue
-            if (wantedArtist.isNotEmpty() && !tokensRelated(wantedArtist, candArtist)) continue
-
-            val durationPenalty = if (targetDuration != null && candDuration != null) {
-                abs(candDuration - targetDuration)
-            } else 8
-            val exactBonus = (if (candTitle == wantedTitle) 20 else 0) +
-                (if (candArtist == wantedArtist) 15 else 0)
-            val score = exactBonus - durationPenalty
-            if (score > bestScore) {
-                bestScore = score
-                bestLines = lines
-            }
-        }
-        return bestLines
-    }
-
-    private fun parseRecordObject(obj: JSONObject): List<LyricLine>? {
-        if (obj.optBoolean("instrumental", false)) return null
-        WordLyrics.ofFile(obj)?.let { return it }
-        val rawSynced = obj.optString("syncedLyrics", "").trim()
-        if (rawSynced.isBlank()) return null
-        return LrcParser.parse(rawSynced).takeIf { it.isNotEmpty() }
-    }
-
-    private fun normalizeTokens(text: String): Set<String> =
-        text.lowercase()
-            .replace(NON_ALNUM, " ")
-            .trim()
-            .split(WHITESPACE)
-            .filter { it.isNotBlank() }
-            .toSet()
-
-    private fun tokensRelated(wanted: Set<String>, candidate: Set<String>): Boolean {
-        if (wanted.isEmpty() || candidate.isEmpty()) return false
-        return wanted.count { it in candidate } * 2 >= wanted.size
     }
 }
 

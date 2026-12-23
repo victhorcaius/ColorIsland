@@ -144,6 +144,9 @@ interface IslandWorld {
     /** A finger is on the island, or has left it. */
     fun hold(on: Boolean)
     fun engage()
+
+    /** The open card stays a while longer. */
+    fun keep() {}
     fun openShade()
     fun openApp(card: IslandNotification)
 
@@ -607,7 +610,7 @@ private fun rememberStage(
     onTyping: (Boolean) -> Unit = {}, brief: Boolean = false
 ): CardStage = remember(frame, look.private, look.lyrics, look.words, world, actions, first, typing, brief) {
     CardStage(
-        frame, actions, look.private, look.lyrics && first, typing, onTyping, onDone = { world.close() }, onTouched = { world.engage() },
+        frame, actions, look.private, look.lyrics && first, typing, onTyping, onDone = { world.close() }, onTouched = { world.engage() }, onKeep = { world.keep() },
         onOutput = { world.chooseOutput(it) }, lines = if (first) 5 else 2, brief = brief, words = look.words
     )
 }

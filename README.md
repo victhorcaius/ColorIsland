@@ -34,7 +34,8 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 - Not on the always-on display, and away while a video or a game fills the screen
 - The words of a song in a drop of glass below the island for as long as it plays, lit up word by word like karaoke, in the
   colours of the cover; one line, or with the next one. Three dots fill up while nobody sings. Works with any player,
-  YouTube too, for songs whose lyrics are found
+  YouTube too, for songs whose lyrics are found. Lyrics made for another cut of the song are moved to where they belong; when
+  they are still off, the button next to them on the open card lets you show where a line begins
 - Hides by itself after a time you choose, or never
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you

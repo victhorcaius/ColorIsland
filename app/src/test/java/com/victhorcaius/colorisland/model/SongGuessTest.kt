@@ -12,7 +12,6 @@ package com.victhorcaius.colorisland.model
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,21 +44,22 @@ class SongGuessTest {
     private fun record(song: String, singer: String, seconds: Double, words: String? = "[00:01.00] $song $seconds") =
         JSONObject().put("trackName", song).put("artistName", singer).put("duration", seconds).put("syncedLyrics", words ?: JSONObject.NULL)
 
-    private fun pick(title: String, channel: String, seconds: Int?, vararg records: JSONObject) =
-        SongGuess.pick(JSONArray(records.toList()).toString(), title, channel, seconds)?.first()?.text
+    private fun found(title: String, channel: String, seconds: Int?, vararg records: JSONObject) =
+        SongGuess.records(JSONArray(records.toList()).toString(), title, channel, seconds).map { it.lines.first().text }
 
     @Test
-    fun `name, singer and length have to fit`() {
+    fun `name and singer have to fit, whatever the length`() {
         val title = "CA SĨ MTP | ĐƯỜNG VỀ NHÀ | OFFICIAL MUSIC VIDEO"
         val short = record("Đường Về Nhà", "Ca Sĩ M-TP", 200.0)
         val film = record("Duong Ve Nha", "Ca Si MTP", 277.0)
-        assertEquals("the one as long as the film", "Duong Ve Nha 277.0", pick(title, "Ca Sĩ MTP Official", 276, short, film))
-        assertNull("words at the wrong time are worse than none", pick(title, "Ca Sĩ MTP Official", 240, short, film))
-        assertNull("another singer", pick(title, "Ca Sĩ MTP Official", 270, record("Đường Về Nhà", "Người Khác", 277.0)))
-        assertEquals("nobody says who sings, but it lasts just as long", "Đường Về Nhà 277.0", pick("Đường về nhà (lyrics)", "Loa Phường", 276, record("Đường Về Nhà", "Ca Sĩ", 277.0)))
-        assertNull("one word is too little for that", pick("Đường (lyrics)", "Loa Phường", 276, record("Đường", "Ca Sĩ", 277.0)))
-        assertNull("another song", pick(title, "Ca Sĩ MTP Official", 277, record("Đường Ra Biển Lớn", "Ca Sĩ MTP", 277.0)))
-        assertNull("no times", pick(title, "Ca Sĩ MTP Official", 277, record("Đường Về Nhà", "Ca Sĩ MTP", 277.0, null)))
-        assertNull(SongGuess.pick("not json", title, "x", 1))
+        assertEquals(listOf("Đường Về Nhà 200.0", "Duong Ve Nha 277.0"), found(title, "Ca Sĩ MTP Official", 276, short, film))
+        assertEquals("a single record is an answer, too", 1, SongGuess.records(short.toString(), title, "Ca Sĩ MTP", 200).size)
+        assertEquals("another singer", emptyList<String>(), found(title, "Ca Sĩ MTP Official", 270, record("Đường Về Nhà", "Người Khác", 277.0)))
+        assertEquals("nobody says who sings, but it lasts just as long", 1, found("Đường về nhà (lyrics)", "Loa Phường", 276, record("Đường Về Nhà", "Ca Sĩ", 277.0)).size)
+        assertEquals("one word is too little for that", 0, found("Đường (lyrics)", "Loa Phường", 276, record("Đường", "Ca Sĩ", 277.0)).size)
+        assertEquals("another song", 0, found(title, "Ca Sĩ MTP Official", 277, record("Đường Ra Biển Lớn", "Ca Sĩ MTP", 277.0)).size)
+        assertEquals("no times", 0, found(title, "Ca Sĩ MTP Official", 277, record("Đường Về Nhà", "Ca Sĩ MTP", 277.0, null)).size)
+        assertEquals("a remix is sung at other times", listOf("Đường Về Nhà 200.0"), found(title, "Ca Sĩ MTP", 277, record("Đường Về Nhà (Remix)", "Ca Sĩ MTP", 277.0), short))
+        assertEquals(0, SongGuess.records("not json", title, "x", 1).size)
     }
 }

@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Mic
@@ -59,11 +61,13 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -108,8 +112,10 @@ import com.victhorcaius.colorisland.model.Karaoke
 import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.OtpCodes
 import com.victhorcaius.colorisland.model.TransferState
+import com.victhorcaius.colorisland.model.Trust
 import com.victhorcaius.colorisland.model.VoipCallDetector
 import com.victhorcaius.colorisland.model.say
+import com.victhorcaius.colorisland.util.LyricOffsets
 import kotlinx.coroutines.delay
 
 /** What a card needs besides the event itself. */
@@ -124,6 +130,8 @@ internal class CardStage(
     /** The card has done its part. */
     val onDone: () -> Unit,
     val onTouched: () -> Unit,
+    /** The user is not done with it yet. */
+    val onKeep: () -> Unit = {},
     /** The list of speakers and headphones was asked for. */
     val onOutput: (IslandNotification) -> Unit = {},
     /** Of a message; those below the first card are shorter, so that all of them find room. */
@@ -322,6 +330,7 @@ private fun ReplyField(card: IslandNotification, action: IslandNotificationActio
 private fun MusicBody(card: IslandNotification, stage: CardStage) {
     val color = coverColor(card.largeIcon, Ink.Blue)
     val position = rememberSongPosition(card)
+    val fitting = remember(card.title) { Fitting() }
     // A light passes over the card when the song changes
     val sweep = remember { Animatable(1f) }
     var heard by remember { mutableStateOf(card.title) }
@@ -336,9 +345,10 @@ private fun MusicBody(card: IslandNotification, stage: CardStage) {
         Spacer(Modifier.width(11.dp))
         Texts {
             Spacer(Modifier.height(4.dp))
-            Running(card.title.ifBlank { card.appName })
+            if (fitting.line == null) Running(card.title.ifBlank { card.appName })
+            else Box(Modifier.height(24.dp), Alignment.CenterStart) { Line(say("Chạm khi câu này bắt đầu hát", "Tap when this line begins"), 15.sp) }
             Spacer(Modifier.height(2.dp))
-            UnderTitle(card, stage)
+            UnderTitle(card, stage, fitting)
         }
         Spacer(Modifier.width(12.dp))
         card.icon?.let { Picture(it, 28.dp, RoundedCornerShape(7.5.dp)) }
@@ -443,15 +453,72 @@ private fun Running(text: String) {
     }
 }
 
-/** Who sings; and the line that is sung, when the song's words are known. */
+/** Which line the user is waiting for, to show the island when it is sung. */
+@Stable
+private class Fitting {
+    var line by mutableStateOf<Int?>(null)
+}
+
+/**
+ * Who sings; and the line that is sung, when the song's words are known. Where they come at the wrong time the user can put
+ * that right: a tap holds a line, another one says that it begins now.
+ */
 @Composable
-private fun UnderTitle(card: IslandNotification, stage: CardStage) {
-    val song = if (stage.lyrics) rememberKaraoke(card, stage.words) else null
-    val now = rememberMoment(rememberSongClock(card), song, stage.lyrics)
-    val line by remember(song, now) { derivedStateOf { song?.let { it.parts.getOrNull(it.at(now.value)) } as? Karaoke.Sung } }
-    val sung = line
-    if (sung == null) Line(card.text, 14.5.sp, Ink.Soft, FontWeight.Normal)
-    else SungLine(sung, now, 14.5.sp, Ink.Text, Modifier.fillMaxWidth().height(19.dp))
+private fun UnderTitle(card: IslandNotification, stage: CardStage, fitting: Fitting) {
+    val song = if (stage.lyrics) rememberSong(card, stage.words) else null
+    val clock = rememberSongClock(card)
+    if (song == null || clock == null) return Line(card.text, 14.5.sp, Ink.Soft, FontWeight.Normal)
+    val told = song.later()
+    val words = song.karaoke
+    val now = rememberMoment(clock, words, stage.lyrics, told ?: 0L)
+    val held = fitting.line
+    if (held != null) {
+        // The card waits for as long as that may take
+        LaunchedEffect(Unit) {
+            repeat(12) {
+                stage.onKeep()
+                delay(5_000L)
+            }
+            fitting.line = null
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            SmallGlyph(Icons.Rounded.ChevronLeft, say("Câu trước", "Line before")) {
+                (held - 1 downTo 0).firstOrNull { words.parts[it] is Karaoke.Sung }?.let { fitting.line = it }
+            }
+            val line = words.parts.getOrNull(held) as? Karaoke.Sung
+            Pressable({
+                if (line != null) LyricOffsets.set(song.key, clock.now() - line.start - REACTION_MS)
+                fitting.line = null
+            }, Modifier.weight(1f).height(30.dp).clip(CircleShape).background(Ink.Pane).padding(horizontal = 12.dp)) {
+                Line(line?.text.orEmpty(), 14.sp)
+            }
+            SmallGlyph(Icons.Rounded.ChevronRight, say("Câu sau", "Next line")) { words.nextLine(held).takeIf { it >= 0 }?.let { fitting.line = it } }
+        }
+        return
+    }
+    val at by remember(words, now) { derivedStateOf { words.at(now.value) } }
+    val sung = (words.parts.getOrNull(at) as? Karaoke.Sung).takeIf { told != null }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val place = Modifier.weight(1f)
+        when {
+            told == null -> Line(say("Lời chưa khớp với video này", "These lyrics need timing"), 14.sp, Ink.Soft, FontWeight.Normal, place)
+            sung == null -> Line(card.text, 14.5.sp, Ink.Soft, FontWeight.Normal, place)
+            else -> SungLine(sung, now, 14.5.sp, Ink.Text, place.height(19.dp))
+        }
+        SmallGlyph(Icons.Rounded.Tune, say("Khớp lời với nhạc", "Fit the lyrics to the music"), if (song.trust == Trust.Sure || told == null) Ink.Soft else Ink.Orange) {
+            stage.onTouched()
+            // What is on now is where the singer may be, or a little ahead of it
+            fitting.line = if (words.parts.getOrNull(at) is Karaoke.Sung && told != null) at else words.nextLine(at).takeIf { it >= 0 } ?: words.nextLine(-1)
+        }
+    }
+}
+
+/** From hearing the first word to the finger on the screen. */
+private const val REACTION_MS = 180L
+
+@Composable
+private fun SmallGlyph(icon: ImageVector, label: String, color: Color = Ink.Text, onClick: () -> Unit) {
+    Pressable(onClick, Modifier.semantics { contentDescription = label }.size(34.dp, 30.dp)) { Icon(icon, null, Modifier.size(20.dp), color) }
 }
 
 @Composable

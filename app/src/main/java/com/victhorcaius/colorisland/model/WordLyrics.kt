@@ -34,14 +34,11 @@ object WordLyrics {
         return LyricLine(timeMs, text.toString().trimEnd(), words)
     }
 
-    /** The answer of lrcmux.dev, if it is for this song and this recording of it. */
-    fun parse(answer: String, title: String, channel: String, seconds: Int?): List<LyricLine>? {
+    /** The answer of lrcmux.dev, if it is for this song. Its length is the one of the album and can be relied on. */
+    fun parse(answer: String, title: String, channel: String): LyricRecord? {
         val all = runCatching { JSONObject(answer) }.getOrNull() ?: return null
         if (all.optJSONObject("meta")?.optString("level") != "word") return null
         val track = all.optJSONObject("track") ?: return null
-        val length = track.optInt("duration")
-        // Another cut of the song is sung at other times
-        if (seconds == null || length <= 0 || kotlin.math.abs(length - seconds) > MAX_OFF_SEC) return null
         if (!SongGuess.fits(track.optString("title"), track.optString("artist"), title, channel)) return null
         val lines = all.optJSONArray("lines") ?: return null
         val out = ArrayList<LyricLine>()
@@ -54,7 +51,8 @@ object WordLyrics {
                 .map { Piece(it.optString("text"), it.optLong("start"), it.optLong("end")) }
             out += line(pieces, at) ?: LyricLine(at, one.optString("text").trim())
         }
-        return out.takeIf { list -> list.any { it.words.isNotEmpty() } }
+        if (out.none { it.words.isNotEmpty() }) return null
+        return LyricRecord(Long.MIN_VALUE, track.optInt("duration").takeIf { it > 0 }?.toFloat(), out, weight = 3)
     }
 
     /** LRCLIB keeps word times in a file of its own, a simple kind of YAML. */
@@ -113,5 +111,4 @@ object WordLyrics {
 
     private val GAPS = Regex("""\s+""")
     private const val HELD_MS = 600L
-    private const val MAX_OFF_SEC = 3
 }

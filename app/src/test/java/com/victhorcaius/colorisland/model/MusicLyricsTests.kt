@@ -126,38 +126,4 @@ class MusicLyricsTests {
         assertNull(MusicLyricsMatcher.resolveTrackQuery("Two Hour Podcast", "Host", durationMs = 7_200_000L))
         assertNull(MusicLyricsMatcher.resolveTrackQuery("No Artist Clip", "", durationMs = 180_000L))
     }
-
-    @Test
-    fun searchPickerSelectsClosestSyncedNonInstrumentalMatch() {
-        val query = TrackLyricsQuery("Midnight City", "M83", durationSec = 243)
-        val payload = """
-            [
-              {
-                "trackName": "Midnight City",
-                "artistName": "M83",
-                "duration": 244,
-                "instrumental": true,
-                "syncedLyrics": "[00:10.00] Fake"
-              },
-              {
-                "trackName": "Midnight City (Live)",
-                "artistName": "M83",
-                "duration": 290,
-                "instrumental": false,
-                "syncedLyrics": "[00:10.00] Too long"
-              },
-              {
-                "trackName": "Midnight City",
-                "artistName": "M83",
-                "duration": 243,
-                "instrumental": false,
-                "syncedLyrics": "[00:34.12] Waiting in a car"
-              }
-            ]
-        """.trimIndent()
-
-        val picked = MusicLyricsMatcher.pickBestCandidate(payload, query)
-        assertNotNull(picked)
-        assertEquals("Waiting in a car", picked!!.single().text)
-    }
 }
