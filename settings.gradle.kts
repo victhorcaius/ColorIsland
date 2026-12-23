@@ -23,6 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Smart Island"
+rootProject.name = "ColorIsland"
 include(":app")
-include(":baselineprofile")

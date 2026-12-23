@@ -1,9 +1,9 @@
-# Smart Island Proguard Rules
+# ColorIsland
 
 # Keep DataStore Preferences serializer/keys
 -keep class androidx.datastore.preferences.core.** { *; }
 
-# Keep reflection targets used in SmartIslandOverlayService
+# Keep reflection targets used in ColorIslandOverlayService
 -keep class android.view.ViewTreeObserver$OnComputeInternalInsetsListener { *; }
 -keep class android.view.ViewTreeObserver {
     public void addOnComputeInternalInsetsListener(android.view.ViewTreeObserver$OnComputeInternalInsetsListener);
@@ -49,3 +49,7 @@
 -keepnames class androidx.compose.foundation.text.selection.*
 -keepnames class androidx.compose.foundation.text.contextmenu.**
 -keepnames class androidx.compose.ui.platform.AndroidTextToolbar
+
+# LSPosed loads the module by name (assets/xposed_init) and calls it through the Xposed API
+-keep class com.victhorcaius.colorisland.xposed.** { *; }
+-dontwarn de.robv.android.xposed.**

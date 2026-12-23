@@ -1,8 +1,11 @@
-# Notice
+# ColorIsland
 
-Smart Island includes open-source fonts bundled under the SIL Open Font License 1.1:
-- **Lora**: Copyright 2011-2023 The Lora Project Authors
-- **Inter Display**: Copyright 2016-2024 The Inter Project Authors
-- **Poppins**: Copyright 2014-2020 Indian Type Foundry
+ColorIsland is a modified version (a fork) of **Smart Island**, © 2026 Animesh Gupta (github.com/agupta07505), changed in
+December 2026. Like the original it is licensed under the GNU General Public License v3, see `LICENSE`.
 
-See [THIRD_PARTY_FONTS.md](THIRD_PARTY_FONTS.md) for full licensing details.
+The notice at the top of each source file is the original one and has to stay. Files that are new in ColorIsland say so.
+
+What was changed: new name, package, icon and screens; a setup that checks root, the LSPosed module and all permissions;
+root through KernelSU's own call as well as `su`; an LSPosed module that turns the ColorOS island off, hides icons behind
+the island, reports unlocks and keeps the app running; only for ColorOS 15. Removed: updates, support and community pages,
+the settings for notches and positions, idle widgets' settings, the app launcher, Shizuku, bundled fonts.

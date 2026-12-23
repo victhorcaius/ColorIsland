@@ -1,0 +1,170 @@
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ *
+ * Part of ColorIsland, not of the original app.
+ */
+
+package com.victhorcaius.colorisland.ui.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.victhorcaius.colorisland.BuildConfig
+import com.victhorcaius.colorisland.R
+import com.victhorcaius.colorisland.data.ColorIslandSettings
+import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
+import com.victhorcaius.colorisland.util.NeighbourApps
+import com.victhorcaius.colorisland.util.RestartHint
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Third tab: how the island sits in ColorOS, and what the app is. */
+@Composable
+internal fun SystemTab(
+    repository: ColorIslandSettingsRepository,
+    settings: ColorIslandSettings,
+    gate: Gate,
+    onSetup: () -> Unit,
+    onRestart: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val c = LocalAppColors.current
+    var copied by remember { mutableStateOf(false) }
+    fun save(block: suspend () -> Unit) { scope.launch { block() } }
+
+    /** For what the module does inside ColorOS: works at once, but a restart makes sure of it. */
+    fun saveForSystem(block: suspend () -> Unit) {
+        scope.launch { block() }
+        RestartHint.mark(context)
+    }
+
+    Group(stringResource(R.string.state_title)) {
+        val moduleOn = gate.module.connected && gate.module.server
+        State(
+            Icons.Rounded.Key, R.string.setup_root,
+            stringResource(if (gate.powers) R.string.state_root_on else R.string.state_root_looking), gate.powers
+        )
+        State(
+            Icons.Rounded.Extension, R.string.setup_module,
+            stringResource(
+                when {
+                    gate.module.outdated -> R.string.state_module_old
+                    moduleOn -> R.string.module_on
+                    gate.module.connected || gate.module.server -> R.string.module_half
+                    else -> R.string.state_module_off
+                }
+            ),
+            moduleOn && !gate.module.outdated
+        )
+        State(Icons.Rounded.VerifiedUser, R.string.setup_grants, stringResource(R.string.grants_done), gate.missing.isEmpty())
+        LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onSetup)
+    }
+
+    Group(stringResource(R.string.coloros_title)) {
+        val needs = stringResource(R.string.needs_module)
+        SwitchRow(
+            stringResource(R.string.stock_off), settings.stockIslandOff,
+            { on -> saveForSystem { repository.setStockIslandOff(on) } },
+            note = if (gate.module.stock) stringResource(R.string.stock_off_note) else needs
+        )
+        SwitchRow(
+            stringResource(R.string.hide_icons), settings.hideIconsBehindIsland,
+            { on -> saveForSystem { repository.setHideIconsBehindIsland(on) } },
+            note = if (gate.module.icons) stringResource(R.string.hide_icons_note) else needs
+        )
+        SwitchRow(
+            stringResource(R.string.keep_alive), settings.keepAlive,
+            { on -> saveForSystem { repository.setKeepAlive(on) } },
+            note = if (gate.module.connected) stringResource(R.string.keep_alive_note) else needs
+        )
+        SwitchRow(
+            stringResource(R.string.fullscreen), settings.hideInFullscreen,
+            { on -> save { repository.setHideInFullscreen(on) } }, note = stringResource(R.string.fullscreen_note)
+        )
+        LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onRestart)
+    }
+
+    Group(stringResource(R.string.look_title)) {
+        ChoiceBar(
+            listOf(
+                "system" to stringResource(R.string.look_phone), "light" to stringResource(R.string.look_light),
+                "dark" to stringResource(R.string.look_dark)
+            ),
+            settings.themeMode, { save { repository.setThemeMode(it) } }, Modifier.padding(vertical = 4.dp)
+        )
+    }
+
+    Group(stringResource(R.string.about_title)) {
+        PlainRow("ColorIsland ${BuildConfig.VERSION_NAME}", stringResource(R.string.about_for), Icons.Rounded.Layers)
+        PlainRow(stringResource(R.string.about_fork), stringResource(R.string.about_copyright), Icons.Rounded.Info)
+        LinkRow(stringResource(if (copied) R.string.copied else R.string.copy_state), Icons.Rounded.ContentCopy) {
+            copyText(context, statusText(context, gate, settings))
+            copied = true
+            scope.launch { delay(2_000L); copied = false }
+        }
+        LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, tint = c.bad) {
+            scope.launch {
+                // Off first: ColorOS has its own island and icons back before the app goes
+                repository.setEnabled(false)
+                delay(400L)
+                NeighbourApps.askToUninstall(context, context.packageName)
+            }
+        }
+        Text(
+            stringResource(R.string.uninstall_note), style = AppType.note, color = c.inkSoft,
+            modifier = Modifier.padding(bottom = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun State(icon: ImageVector, title: Int, note: String, good: Boolean) {
+    val c = LocalAppColors.current
+    PlainRow(stringResource(title), note, icon, tint = if (good) c.good else c.warn) {
+        if (good) Icon(Icons.Rounded.CheckCircle, null, Modifier.size(22.dp), c.good)
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, icon: ImageVector, onClick: () -> Unit) =
+    LinkRow(title, icon, LocalAppColors.current.accent, onClick)
+
+@Composable
+private fun LinkRow(title: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+    PlainRow(
+        title, icon = icon, tint = tint,
+        modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
+    ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), LocalAppColors.current.inkSoft) }
+}

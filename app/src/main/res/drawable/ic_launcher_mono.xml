@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Smart Island (2026)
+  © Animesh Gupta — github.com/agupta07505
+  Licensed under the GNU GPL v3 License
+  Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillType="evenOdd" android:fillColor="#FFFFFFFF"
+        android:pathData="M37,37h34a13.5,13.5 0,0 1,0 27h-34a13.5,13.5 0,0 1,0 -27zM37.5,43a7.5,7.5 0,1 0,0.01 0zM60,47v7h2.6v-7zM65,43.5v14h2.6v-14zM70,46v9h2.6v-9z" />
+</vector>

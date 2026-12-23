@@ -11,8 +11,8 @@
   journal, WAL and SHM files are listed too because they can hold the same rows.
 -->
 <full-backup-content>
-    <exclude domain="database" path="smart_island_notification_history.db" />
-    <exclude domain="database" path="smart_island_notification_history.db-journal" />
-    <exclude domain="database" path="smart_island_notification_history.db-wal" />
-    <exclude domain="database" path="smart_island_notification_history.db-shm" />
+    <exclude domain="database" path="color_island_notification_history.db" />
+    <exclude domain="database" path="color_island_notification_history.db-journal" />
+    <exclude domain="database" path="color_island_notification_history.db-wal" />
+    <exclude domain="database" path="color_island_notification_history.db-shm" />
 </full-backup-content>

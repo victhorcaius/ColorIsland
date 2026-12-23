@@ -23,7 +23,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
     id("com.google.dagger.hilt.android")
-    id("androidx.baselineprofile")
 }
 
 val signingStoreFile = providers.environmentVariable("SIGNING_STORE_FILE")
@@ -36,15 +35,17 @@ val hasReleaseSigning = signingStoreFile.isPresent &&
     signingKeyPassword.isPresent
 
 android {
-    namespace = "com.agupta07505.smartisland"
+    namespace = "com.victhorcaius.colorisland"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.agupta07505.smartisland"
-        minSdk = 26
+        applicationId = "com.victhorcaius.colorisland"
+        minSdk = 35
         targetSdk = 36
-        versionCode = 12
-        versionName = "7.9.2"
+        versionCode = 1
+        versionName = "1.0"
+        // The phones this is for, and the root helper, are 64-bit ARM
+        ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -53,10 +54,9 @@ android {
         buildConfig = true
     }
 
-    // The app ships five languages; libraries bring dozens more strings files that nobody can pick.
-    // Add a language here when a values-<code> folder is added.
+    // Vietnamese is the default (res/values), English the second language
     androidResources {
-        localeFilters += listOf("en", "es", "ja", "pt-rBR", "zh-rCN")
+        localeFilters += listOf("vi", "en")
     }
 
     // No dependency list inside the APK
@@ -66,6 +66,11 @@ android {
     }
 
     packaging {
+        // The root helper is a program: it must lie unpacked in the app's library folder to be started
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += "**/libciroot.so"
+        }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -151,17 +156,6 @@ android {
     }
 }
 
-baselineProfile {
-    // Generate from a phone or emulator that is already connected (the island needs the overlay and
-    // accessibility permissions, which a managed device cannot hold). Run: ./gradlew :app:generateBaselineProfile
-    // The result is written to app/src/main/generated/baselineProfiles/baseline-prof.txt and committed;
-    // the release build packages it from there by itself (mergeIntoMain puts it under main, not under
-    // the release variant, so any build type picks it up).
-    saveInSrc = true
-    mergeIntoMain = true
-    automaticGenerationDuringBuild = false
-}
-
 // Resolve each Robolectric Android framework JAR in its own configuration so Gradle does not
 // collapse multiple versions of org.robolectric:android-all-instrumented to the highest one,
 // and unit tests run offline against Gradle's cache instead of Robolectric's HttpURLConnection fetcher.
@@ -233,16 +227,15 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-service:2.10.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
-    "baselineProfile"(project(":baselineprofile"))
     implementation("com.google.dagger:hilt-android:2.60.1")
     kapt("com.google.dagger:hilt-compiler:2.60.1")
 
-    // Rikka Shizuku API
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
-
     // Hidden-API exemptions (used for the overlay's touch-through region); no root or LSPosed app needed.
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
+
+    // The Xposed API is on the phone, LSPosed brings it; only its signatures are needed here.
+    compileOnly(files("libs/xposed-api-82.jar"))
+    testImplementation(files("libs/xposed-api-82.jar"))
 
     debugImplementation(composeBom)
     debugImplementation("androidx.compose.ui:ui-tooling")

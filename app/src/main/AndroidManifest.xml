@@ -18,33 +18,21 @@
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- Never granted by the install dialog. -->
     <uses-permission
         android:name="android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Asks the system to remove the old island, or this app; the system asks the user. -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
-    <!-- Brightness slider on the Utilities page. -->
+    <!-- Turning the hotspot off from its card. -->
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
-    <!-- Fast in-process dynamic status bar icon hiding (granted via Shizuku if available). -->
-    <uses-permission
-        android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:ignore="ProtectedPermissions" />
-    <!-- Clear cache utility. -->
-    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
-    <!-- Timer utility. -->
-    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- Do Not Disturb access, for the mode idle widget. -->
+    <!-- Do Not Disturb access, for the ring mode card. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -54,8 +42,17 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <queries>
-        <!-- Shizuku check. -->
-        <package android:name="moe.shizuku.privileged.api" />
+        <!-- Root managers, so that the setup can open the one on this phone. -->
+        <package android:name="me.weishu.kernelsu" />
+        <package android:name="com.rifsxd.ksunext" />
+        <package android:name="com.sukisu.ultra" />
+        <package android:name="com.resukisu.resukisu" />
+        <package android:name="me.bmax.apatch" />
+        <package android:name="com.topjohnwu.magisk" />
+        <package android:name="org.lsposed.manager" />
+        <!-- The app this one grew out of: two islands would cover each other. -->
+        <package android:name="com.agupta07505.smartisland" />
+        <package android:name="com.agupta07505.smartisland.root" />
         <package android:name="com.android.systemui" />
         <package android:name="com.libremobileos.freeform" />
         <!-- Settings pages (hotspot, Wi-Fi). -->
@@ -119,7 +116,7 @@
     </queries>
 
     <application
-        android:name=".SmartIslandApp"
+        android:name=".ColorIslandApp"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -127,32 +124,55 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:localeConfig="@xml/locales_config"
+        android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
-        android:theme="@style/Theme.SmartIsland">
+        android:theme="@style/Theme.ColorIsland">
+
+        <!-- The same APK is the LSPosed module (xposed/IslandHook). -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="@string/xposed_description" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="82" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.SmartIsland">
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.ColorIsland">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- The island's own pickers. -->
+        <!-- Starts the app in a new process, see util/RootProbe.kt. -->
         <activity
-            android:name=".ui.pickers.PickerActivity"
+            android:name=".util.RestartActivity"
+            android:process=":restart"
             android:exported="false"
             android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection|locale"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.SmartIsland.Picker" />
+            android:noHistory="true"
+            android:theme="@style/Theme.ColorIsland" />
+
+        <!-- Looks for root from a process that has just started. -->
+        <provider
+            android:name=".util.RootProbeProvider"
+            android:authorities="${applicationId}.rootprobe"
+            android:process=":probe"
+            android:exported="false" />
 
         <service
-            android:name=".service.SmartIslandOverlayService"
+            android:name=".service.ColorIslandOverlayService"
             android:exported="true"
             android:label="@string/accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
@@ -165,32 +185,18 @@
                 android:resource="@xml/accessibility_service_config" />
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Floating Dynamic Island overlay"
+                android:value="Island overlay that shows ongoing events"
                 tools:targetApi="upsidedowncake" />
         </service>
 
         <service
-            android:name=".service.SmartIslandNotificationListenerService"
+            android:name=".service.ColorIslandNotificationListenerService"
             android:exported="true"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
-        </service>
-
-        <service
-            android:name=".service.StatusBarTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_tile_status_bar"
-            android:label="@string/status_bar_tile_label"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="true" />
         </service>
 
         <receiver
@@ -211,13 +217,5 @@
         <receiver
             android:name=".receiver.TimerActionReceiver"
             android:exported="false" />
-
-        <provider
-            android:name="rikka.shizuku.ShizukuProvider"
-            android:authorities="${applicationId}.shizuku"
-            android:multiprocess="false"
-            android:enabled="true"
-            android:exported="true"
-            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
 </manifest>

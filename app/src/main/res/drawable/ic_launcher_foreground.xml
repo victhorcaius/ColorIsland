@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Smart Island (2026)
+  © Animesh Gupta — github.com/agupta07505
+  Licensed under the GNU GPL v3 License
+  Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- light on the water under the island -->
+    <path android:pathData="M38,71h32a2,2 0,0 1,0 4h-32a2,2 0,0 1,0 -4z" android:fillColor="#73FFFFFF" />
+    <path android:pathData="M46,79h16a1.8,1.8 0,0 1,0 3.6h-16a1.8,1.8 0,0 1,0 -3.6z" android:fillColor="#4DFFFFFF" />
+    <!-- the island, its glass rim, the orb and the bars of a song -->
+    <path android:pathData="M37,37h34a13.5,13.5 0,0 1,0 27h-34a13.5,13.5 0,0 1,0 -27z" android:fillColor="#FF05080D" />
+    <path android:pathData="M37,37.7h34a12.8,12.8 0,0 1,0 25.6h-34a12.8,12.8 0,0 1,0 -25.6z" android:strokeWidth="1.4" android:fillColor="#00000000">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="24" android:startY="36" android:endX="84" android:endY="66">
+                <item android:offset="0" android:color="#D9FFFFFF" />
+                <item android:offset="0.45" android:color="#1FFFFFFF" />
+                <item android:offset="1" android:color="#80FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M37.5,50.5m-7.5,0a7.5,7.5 0,1 1,15 0a7.5,7.5 0,1 1,-15 0">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="31" android:startY="43" android:endX="45" android:endY="58">
+                <item android:offset="0" android:color="#FFFFD15C" />
+                <item android:offset="1" android:color="#FFFF5F57" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M61,47.5v6M66,43.5v14M71,46v9M76,48.5v4" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6" android:strokeLineCap="round" />
+</vector>

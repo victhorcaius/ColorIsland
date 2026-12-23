@@ -13,15 +13,15 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="database" path="smart_island_notification_history.db" />
-        <exclude domain="database" path="smart_island_notification_history.db-journal" />
-        <exclude domain="database" path="smart_island_notification_history.db-wal" />
-        <exclude domain="database" path="smart_island_notification_history.db-shm" />
+        <exclude domain="database" path="color_island_notification_history.db" />
+        <exclude domain="database" path="color_island_notification_history.db-journal" />
+        <exclude domain="database" path="color_island_notification_history.db-wal" />
+        <exclude domain="database" path="color_island_notification_history.db-shm" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="database" path="smart_island_notification_history.db" />
-        <exclude domain="database" path="smart_island_notification_history.db-journal" />
-        <exclude domain="database" path="smart_island_notification_history.db-wal" />
-        <exclude domain="database" path="smart_island_notification_history.db-shm" />
+        <exclude domain="database" path="color_island_notification_history.db" />
+        <exclude domain="database" path="color_island_notification_history.db-journal" />
+        <exclude domain="database" path="color_island_notification_history.db-wal" />
+        <exclude domain="database" path="color_island_notification_history.db-shm" />
     </device-transfer>
 </data-extraction-rules>
