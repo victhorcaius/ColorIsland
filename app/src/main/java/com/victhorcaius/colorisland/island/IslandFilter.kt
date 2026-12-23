@@ -10,6 +10,7 @@
 package com.victhorcaius.colorisland.island
 
 import com.victhorcaius.colorisland.data.ColorIslandSettings
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
@@ -47,9 +48,11 @@ object IslandFilter {
     fun goesWithItsApp(card: IslandNotification): Boolean =
         card.contentIntent != null && (card.mode == IslandMode.Notification || inOwnApp(card, card.packageName))
 
-    fun opens(card: IslandNotification, settings: ColorIslandSettings): Boolean {
+    /** [quiet]: Do Not Disturb is on. What comes then is on the island, too, but it does not open for it. */
+    fun opens(card: IslandNotification, settings: ColorIslandSettings, quiet: Boolean = false): Boolean {
         val event = IslandEvent.forNotification(card) ?: return false
         if (card.mode == IslandMode.IncomingCall) return card.isCallRinging
+        if (quiet && settings.dnd != DndChoice.Open) return false
         return settings.autoExpandOnNotification && card.isLoud && event in IslandEvent.AUTO_EXPAND_BY_DEFAULT
     }
 }

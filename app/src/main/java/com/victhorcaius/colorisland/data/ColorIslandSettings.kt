@@ -9,7 +9,9 @@
 
 package com.victhorcaius.colorisland.data
 
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
+import com.victhorcaius.colorisland.model.MiddleKind
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticStrength
 import kotlinx.coroutines.flow.Flow
@@ -34,10 +36,14 @@ data class ColorIslandSettings(
     val disabledEvents: Set<String> = setOf(IslandEvent.VOLUME.id),
     val disabledNotificationPackages: Set<String> = emptySet(),
     val autoExpandOnNotification: Boolean = true,
+    val dnd: DndChoice = DndChoice.Quiet,
     val showMusicLyrics: Boolean = true,
 
-    /** A second event stands beside the capsule as a bubble. */
-    val secondBubble: Boolean = true,
+    /** How many other events stand beside the capsule: none, one on the right, or one on either side. */
+    val bubbles: Int = 2,
+
+    /** Who has the middle before others, the first one first. The rest stands in the bubbles. */
+    val middle: List<MiddleKind> = MiddleKind.DEFAULT,
 
     /** Covers turn while the music plays. */
     val spinCover: Boolean = true,
@@ -52,6 +58,9 @@ data class ColorIslandSettings(
     val hideInFullscreen: Boolean = true,
     /** The module hides the status bar icons the island covers. */
     val hideIconsBehindIsland: Boolean = true,
+    /** How far beside the island they are hidden, too, dp: towards the clock and towards the battery. */
+    val clockGap: Int = 2,
+    val batteryGap: Int = 5,
     /** The module keeps notifications from popping up over the island; they still go to the shade. */
     val blockSystemPopups: Boolean = true,
     /** Started again whenever something stopped it. */
@@ -76,6 +85,8 @@ data class ColorIslandSettings(
         val MOVE_X = -40f..40f
         val MOVE_Y = -20f..20f
         val SIZE = 70..130
+        val BUBBLES = 0..2
+        val GAP = 0..40
     }
 }
 

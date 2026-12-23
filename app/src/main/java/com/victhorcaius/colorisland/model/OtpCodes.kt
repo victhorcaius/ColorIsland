@@ -20,7 +20,8 @@ object OtpCodes {
     private val KEYWORD = Regex(
         "otp|one[- ]?time|verification|verify|security code|authentication|auth code|login code|log-in code|" +
             "sign-?in code|passcode|confirmation code|2fa|two-factor|code is|your code|" +
-            "c[oó]digo de|codice di|code de|bestätigungscode|验证码|驗證碼|認証コード|確認コード|인증",
+            "c[oó]digo de|codice di|code de|bestätigungscode|验证码|驗證碼|認証コード|確認コード|인증|" +
+            "m[ãa] (?:x[áa]c (?:nh[ậa]n|minh|th[ựu]c)|b[ảa]o m[ậa]t|đăng nhập|dang nhap)",
         RegexOption.IGNORE_CASE
     )
 

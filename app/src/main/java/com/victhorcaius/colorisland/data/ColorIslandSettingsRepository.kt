@@ -21,14 +21,16 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.victhorcaius.colorisland.model.DndChoice
+import com.victhorcaius.colorisland.model.MiddleKind
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.HapticStrength
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import java.io.IOException
 
 private val Context.colorIslandDataStore by preferencesDataStore(
     name = "color_island_settings",
@@ -51,8 +53,14 @@ internal object Keys {
     val DisabledEvents = stringSetPreferencesKey("disabled_events")
     val DisabledPackages = stringSetPreferencesKey("disabled_notification_packages")
     val AutoOpen = booleanPreferencesKey("auto_expand_on_notification")
+    val Dnd = stringPreferencesKey("dnd")
     val Lyrics = booleanPreferencesKey("show_music_lyrics")
+    /** Up to 1.5 there was only a switch for them. */
     val Bubble = booleanPreferencesKey("second_bubble")
+    val Bubbles = intPreferencesKey("bubbles")
+    val Middle = stringPreferencesKey("middle")
+    val ClockGap = intPreferencesKey("clock_gap")
+    val BatteryGap = intPreferencesKey("battery_gap")
     val Spin = booleanPreferencesKey("spin_cover")
     val OnLockScreen = booleanPreferencesKey("show_on_lock_screen")
     val OnlyCallsOnLockScreen = booleanPreferencesKey("hide_all_on_lock_screen")
@@ -81,20 +89,56 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         disabledEvents = p[Keys.DisabledEvents] ?: d.disabledEvents,
         disabledNotificationPackages = p[Keys.DisabledPackages] ?: d.disabledNotificationPackages,
         autoExpandOnNotification = p[Keys.AutoOpen] ?: d.autoExpandOnNotification,
+        dnd = DndChoice.read(p[Keys.Dnd]) ?: d.dnd,
         showMusicLyrics = p[Keys.Lyrics] ?: d.showMusicLyrics,
-        secondBubble = p[Keys.Bubble] ?: d.secondBubble,
+        bubbles = (p[Keys.Bubbles] ?: if (p[Keys.Bubble] == false) 0 else d.bubbles).coerceIn(ColorIslandSettings.BUBBLES),
+        middle = MiddleKind.read(p[Keys.Middle]) ?: d.middle,
         spinCover = p[Keys.Spin] ?: d.spinCover,
         showOnLockScreen = p[Keys.OnLockScreen] ?: d.showOnLockScreen,
         hideAllOnLockScreen = p[Keys.OnlyCallsOnLockScreen] ?: d.hideAllOnLockScreen,
         lockScreenPrivacy = p[Keys.LockScreenPrivacy] ?: d.lockScreenPrivacy,
         hideInFullscreen = p[Keys.HideInFullscreen] ?: d.hideInFullscreen,
         hideIconsBehindIsland = p[Keys.HideIcons] ?: d.hideIconsBehindIsland,
+        clockGap = (p[Keys.ClockGap] ?: d.clockGap).coerceIn(ColorIslandSettings.GAP),
+        batteryGap = (p[Keys.BatteryGap] ?: d.batteryGap).coerceIn(ColorIslandSettings.GAP),
         blockSystemPopups = p[Keys.BlockPopups] ?: d.blockSystemPopups,
         keepAlive = p[Keys.KeepAlive] ?: d.keepAlive,
         stockIslandOff = p[Keys.StockOff] ?: d.stockIslandOff,
         themeMode = p[Keys.Theme] ?: d.themeMode,
         recordLogs = p[Keys.RecordLogs] ?: d.recordLogs
     )
+}
+
+internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
+    p[Keys.Enabled] = s.enabled
+    p[Keys.IslandX] = s.islandX
+    p[Keys.IslandY] = s.islandY
+    p[Keys.IslandSize] = s.islandSize
+    p[Keys.IdleTimeoutNever] = s.idleTimeoutNever
+    p[Keys.IdleTimeoutMs] = s.idleTimeoutMs
+    p[Keys.Speed] = s.animSpeedPortrait
+    p[Keys.Haptics] = s.hapticStrength
+    p[Keys.DisabledEvents] = s.disabledEvents
+    p[Keys.DisabledPackages] = s.disabledNotificationPackages
+    p[Keys.AutoOpen] = s.autoExpandOnNotification
+    p[Keys.Dnd] = s.dnd.id
+    p[Keys.Lyrics] = s.showMusicLyrics
+    p.remove(Keys.Bubble)
+    p[Keys.Bubbles] = s.bubbles
+    p[Keys.Middle] = MiddleKind.write(s.middle)
+    p[Keys.Spin] = s.spinCover
+    p[Keys.OnLockScreen] = s.showOnLockScreen
+    p[Keys.OnlyCallsOnLockScreen] = s.hideAllOnLockScreen
+    p[Keys.LockScreenPrivacy] = s.lockScreenPrivacy
+    p[Keys.HideInFullscreen] = s.hideInFullscreen
+    p[Keys.HideIcons] = s.hideIconsBehindIsland
+    p[Keys.ClockGap] = s.clockGap
+    p[Keys.BatteryGap] = s.batteryGap
+    p[Keys.BlockPopups] = s.blockSystemPopups
+    p[Keys.KeepAlive] = s.keepAlive
+    p[Keys.StockOff] = s.stockIslandOff
+    p[Keys.Theme] = s.themeMode
+    p[Keys.RecordLogs] = s.recordLogs
 }
 
 class ColorIslandSettingsRepository(private val context: Context) : SettingsSource {
@@ -107,48 +151,10 @@ class ColorIslandSettingsRepository(private val context: Context) : SettingsSour
         .map(::readSettings)
         .distinctUntilChanged()
 
-    suspend fun setEnabled(value: Boolean) = put(Keys.Enabled, value)
-    suspend fun setPlace(x: Float, y: Float) = edit {
-        it[Keys.IslandX] = x
-        it[Keys.IslandY] = y
-    }
+    /** Everything at once, so that nobody ever sees half of a change. */
+    suspend fun change(how: (ColorIslandSettings) -> ColorIslandSettings) = edit { writeSettings(it, how(readSettings(it))) }
 
-    suspend fun setIslandSize(value: Int) = put(Keys.IslandSize, value)
-    suspend fun resetPlace() = edit {
-        it.remove(Keys.IslandX)
-        it.remove(Keys.IslandY)
-        it.remove(Keys.IslandSize)
-    }
-
-    suspend fun setIdleTimeoutNever(value: Boolean) = put(Keys.IdleTimeoutNever, value)
-    suspend fun setIdleTimeoutMs(value: Int) = put(Keys.IdleTimeoutMs, value)
-    suspend fun setAnimSpeedPortrait(value: String) = put(Keys.Speed, value)
-    suspend fun setHapticStrength(value: String) = put(Keys.Haptics, value)
-    suspend fun setEventEnabled(eventId: String, on: Boolean) = edit {
-        val now = it[Keys.DisabledEvents] ?: ColorIslandSettings.Default.disabledEvents
-        it[Keys.DisabledEvents] = if (on) now - eventId else now + eventId
-    }
-
-    suspend fun setAppExcluded(packageName: String, excluded: Boolean) = edit {
-        val now = it[Keys.DisabledPackages].orEmpty()
-        it[Keys.DisabledPackages] = if (excluded) now + packageName else now - packageName
-    }
-
-    suspend fun setAutoExpandOnNotification(value: Boolean) = put(Keys.AutoOpen, value)
-    suspend fun setShowMusicLyrics(value: Boolean) = put(Keys.Lyrics, value)
-    suspend fun setSecondBubble(value: Boolean) = put(Keys.Bubble, value)
-    suspend fun setSpinCover(value: Boolean) = put(Keys.Spin, value)
-    suspend fun setShowOnLockScreen(value: Boolean) = put(Keys.OnLockScreen, value)
-    suspend fun setHideAllOnLockScreen(value: Boolean) = put(Keys.OnlyCallsOnLockScreen, value)
-    suspend fun setLockScreenPrivacy(value: String) = put(Keys.LockScreenPrivacy, value)
-    suspend fun setHideInFullscreen(value: Boolean) = put(Keys.HideInFullscreen, value)
-    suspend fun setHideIconsBehindIsland(value: Boolean) = put(Keys.HideIcons, value)
-    suspend fun setBlockSystemPopups(value: Boolean) = put(Keys.BlockPopups, value)
-    suspend fun setKeepAlive(value: Boolean) = put(Keys.KeepAlive, value)
-    suspend fun setStockIslandOff(value: Boolean) = put(Keys.StockOff, value)
-    suspend fun setThemeMode(value: String) = put(Keys.Theme, value)
-
-    private suspend fun <T> put(key: Preferences.Key<T>, value: T) = edit { it[key] = value }
+    suspend fun setEnabled(on: Boolean) = change { it.copy(enabled = on) }
 
     private suspend fun edit(change: (MutablePreferences) -> Unit) {
         try {

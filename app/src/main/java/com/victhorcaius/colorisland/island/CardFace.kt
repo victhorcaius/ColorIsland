@@ -127,7 +127,9 @@ internal class CardStage(
     /** The list of speakers and headphones was asked for. */
     val onOutput: (IslandNotification) -> Unit = {},
     /** Of a message; those below the first card are shorter, so that all of them find room. */
-    val lines: Int = 5
+    val lines: Int = 5,
+    /** One more message of an app that has just sent one: no more than it takes to read it. */
+    val brief: Boolean = false
 )
 
 /** An open event, laid out as on a card of ColorOS. The glass under it is drawn by whoever shows it. */
@@ -143,6 +145,9 @@ internal fun CardFace(card: IslandNotification, stage: CardStage, modifier: Modi
 private fun CardBody(card: IslandNotification, stage: CardStage, modifier: Modifier) {
     val width = with(LocalDensity.current) { stage.frame.cardWidth.toDp() }
     val music = card.mode == IslandMode.Music
+    if (stage.brief && !stage.typing && !stage.private && card.mode == IslandMode.Notification) {
+        return BriefBody(card, stage, modifier.width(width).padding(horizontal = 14.dp, vertical = 11.dp))
+    }
     Column(
         modifier.width(width).padding(
             start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (music) 8.dp else 16.dp
@@ -211,13 +216,33 @@ private fun AppPicture(card: IslandNotification, size: Dp) {
 
 /** Who wrote, with the app at the lower corner. */
 @Composable
-private fun Person(card: IslandNotification) {
-    val person = card.largeIcon ?: return AppPicture(card, 46.dp)
+private fun Person(card: IslandNotification, size: Dp = 46.dp) {
+    val person = card.largeIcon ?: return AppPicture(card, size)
     Box {
-        Picture(person, 46.dp)
-        card.icon?.let { Picture(it, 19.dp, iconShape(19.dp), Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp)) }
+        Picture(person, size)
+        card.icon?.let {
+            Picture(it, size * 0.41f, iconShape(size * 0.41f), Modifier.align(Alignment.BottomEnd).offset(x = 3.dp, y = 3.dp))
+        }
     }
-    Spacer(Modifier.width(15.dp))
+    Spacer(Modifier.width(size * 0.33f))
+}
+
+@Composable
+private fun BriefBody(card: IslandNotification, stage: CardStage, modifier: Modifier) {
+    val code = remember(card.key, card.title, card.text) { OtpCodes.find(card.title, card.text, card.bigText) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Person(card, 36.dp)
+        Texts {
+            Line(card.title.ifBlank { card.appName }, 15.sp, weight = FontWeight.SemiBold)
+            val text = card.text.ifBlank { card.bigText }.replace('\n', ' ')
+            if (text.isNotBlank()) Line(text, 13.5.sp, Color(0xFFD5D8DD), FontWeight.Normal)
+        }
+        Spacer(Modifier.width(10.dp))
+        if (code == null) Line(ago(card.timeMillis), 12.sp, Ink.Soft)
+        else Pressable({ stage.actions.copy(code); stage.onDone() }, Modifier.height(34.dp).clip(CircleShape).background(Ink.Press).padding(horizontal = 14.dp)) {
+            Line(say("Sao chép", "Copy"), 13.5.sp)
+        }
+    }
 }
 
 @Composable

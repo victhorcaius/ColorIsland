@@ -18,19 +18,24 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 
 - Capsule at the camera for messages, music from any app, calls, timers, recordings, navigation, downloads, charging and
   more. Tap it and it opens into a glass card with the buttons of the app
-- A second thing that goes on comes loose as a round bubble on the right of the capsule, like a drop, a further one on the
-  left. Tap a bubble and it changes places with the middle (can be switched off, and so can the cover that turns while music
-  plays)
+- Music has the middle, whatever matters less stands beside it as a round bubble on either side that comes loose like a drop.
+  Which things come first, and whether there are two bubbles, one or none, is up to you
+- Tap a bubble and it changes places with the middle; whoever you bring there yourself stays
 - Swipe left or right for the next one and back again for the one before, through all of them: the bubbles show who comes
   next on either side. Past the last one the island goes completely behind the camera, so nothing burns in
 - An open island lists the others below the first card, as many as the screen holds; a line below says how many more there
   are and leads to them
+- New messages open by themselves (can be switched off). When one app sends several in a row, the card is smaller from the
+  second one on; while Do Not Disturb is on they stay small, or the island goes altogether
 - Turns off the island and the Live Alerts of ColorOS while it runs, and hides status bar icons that would be behind it
 - With the phone on its side it comes and goes with the status bar, which stays while you use the island. Put away it is a
   small round picture in the middle of the bar
 - Animation for face and fingerprint unlock, and a ray of light that runs once around the lens when an app opens the front camera
 - Not on the always-on display, and away while a video or a game fills the screen
 - Hides by itself after a time you choose, or never
+- A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
+  and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
+  press *Apply*
 - English and Vietnamese
 
 ## What you need
@@ -57,7 +62,7 @@ Without the module the island works as well, but the one of ColorOS and the icon
 **Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
 update is installed only if it is signed with the same key as the app you have.
 
-![Setup, notes and settings](docs/app.webp)
+![The small phone, dragging the island, and the order for the middle](docs/app.webp)
 
 ## Building it yourself
 

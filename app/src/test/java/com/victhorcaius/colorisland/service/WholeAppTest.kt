@@ -9,41 +9,45 @@
 
 package com.victhorcaius.colorisland.service
 
-import com.victhorcaius.colorisland.data.INotificationRepository
-import org.robolectric.shadows.ShadowChoreographer
-import org.junit.Before
-import java.time.Duration
-import org.robolectric.RuntimeEnvironment
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.victhorcaius.colorisland.util.ModuleLink
-import org.robolectric.Shadows.shadowOf
-import android.os.PowerManager
-import android.content.Intent
 import android.app.NotificationManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.PowerManager
 import android.view.View
 import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import com.victhorcaius.colorisland.ColorIslandApp
 import com.victhorcaius.colorisland.MainActivity
+import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
+import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.di.ColorIslandRepositories
 import com.victhorcaius.colorisland.island.IslandBrain
 import com.victhorcaius.colorisland.island.Stage
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
+import com.victhorcaius.colorisland.util.AppScreen
 import com.victhorcaius.colorisland.util.DemoEvents
+import com.victhorcaius.colorisland.util.DoNotDisturbState
+import com.victhorcaius.colorisland.util.ModuleLink
+import java.time.Duration
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
-import java.util.concurrent.TimeUnit
 
 /** The real application with everything injected: it has to come up, show an event and go away again. */
 @RunWith(RobolectricTestRunner::class)
@@ -88,7 +92,7 @@ class WholeAppTest {
     fun `the overlay comes up, shows an event and leaves with the switch`() {
         val settings = ColorIslandRepositories.settingsRepository(app)
         val cards = ColorIslandRepositories.notificationRepository(app)
-        runBlocking { settings.setEnabled(true); settings.setIdleTimeoutNever(true) }
+        runBlocking { settings.change { it.copy(enabled = true, idleTimeoutNever = true) } }
         val service = Robolectric.buildService(ColorIslandOverlayService::class.java).create()
         pass(4_000) { island() != null }
         val view = island()
@@ -117,7 +121,7 @@ class WholeAppTest {
         val brain = ColorIslandOverlayService::class.java.getDeclaredField("brain").apply { isAccessible = true }
             .get(service.get()) as IslandBrain
         for (event in IslandEvent.entries.filter { it != IslandEvent.FACE_UNLOCK && it != IslandEvent.NOTIFICATION }) {
-            runBlocking { settings.setEventEnabled(event.id, true) }
+            runBlocking { settings.change { it.copy(disabledEvents = it.disabledEvents - event.id) } }
             DemoEvents.show(app, cards, event, autoExpand = false, stays = true)
             pass(800) { brain.scene.value.stage == Stage.Capsule }
             brain.tap()
@@ -127,11 +131,42 @@ class WholeAppTest {
             pass(800) { brain.scene.value.stage == Stage.Hidden }
             assertEquals("$event leaves", Stage.Hidden, brain.scene.value.stage)
         }
+        // The app's own screen has an island of its own, the real one steps back as long as it is open
+        DemoEvents.show(app, cards, IslandEvent.MUSIC, autoExpand = false, stays = true)
+        pass(800) { brain.scene.value.stage == Stage.Capsule }
+        AppScreen.set(true)
+        pass(400) { brain.scene.value.stage == Stage.Hidden }
+        assertEquals("tried in the app", Stage.Hidden, brain.scene.value.stage)
+        AppScreen.set(false)
+        pass(400) { brain.scene.value.stage == Stage.Capsule }
+        assertEquals("and back", Stage.Capsule, brain.scene.value.stage)
+        stillness(settings)
+        DemoEvents.clearAll(cards, app)
         sideways(service.get(), brain, cards)
         runBlocking { settings.setEnabled(false) }
         pass(4_000) { island() == null }
         assertEquals("switched off, no window is left", null, island())
         service.destroy()
+    }
+
+    /** Do Not Disturb takes the island away if the user wants that. */
+    private fun stillness(settings: ColorIslandSettingsRepository) {
+        val notices = app.getSystemService(NotificationManager::class.java)
+        fun still(on: Boolean) {
+            notices.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+            app.sendBroadcast(Intent(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED))
+        }
+        shadowOf(notices).setNotificationPolicyAccessGranted(true)
+        DoNotDisturbState.init(app)
+        still(true)
+        pass(600)
+        assertNotNull("by default it stays", island())
+        runBlocking { settings.change { it.copy(dnd = DndChoice.Off) } }
+        pass(1_500) { island() == null }
+        assertEquals("sent away", null, island())
+        still(false)
+        pass(1_500) { island() != null }
+        assertNotNull("back when it is over", island())
     }
 
     /** On its side the island comes and goes with the status bar. */

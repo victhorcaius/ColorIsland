@@ -50,6 +50,13 @@ class OtpCodesTest {
     )
 
     @Test
+    fun `a code in Vietnamese`() {
+        assertEquals("482913", find("Mã xác nhận của bạn là 482913"))
+        assertEquals("5521", find("5521 la ma xac thuc Zalo cua ban"))
+        assertNull(find("Đơn 482913 đã được gửi đi"))
+    }
+
+    @Test
     fun codeSources() {
         val cases = listOf(
             "Your verification code is 483920. Valid for 10 minutes." to "483920",

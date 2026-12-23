@@ -12,8 +12,11 @@ package com.victhorcaius.colorisland.data
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.victhorcaius.colorisland.model.DndChoice
+import com.victhorcaius.colorisland.model.MiddleKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -51,5 +54,28 @@ class SettingsStoreTest {
         assertEquals(ColorIslandSettings.MOVE_X.endInclusive, s.islandX)
         assertEquals(ColorIslandSettings.MOVE_Y.start, s.islandY)
         assertEquals(ColorIslandSettings.SIZE.first, s.islandSize)
+    }
+
+    @Test
+    fun `everything that is written comes back the same`() {
+        val changed = ColorIslandSettings(
+            enabled = true, islandX = 3.5f, islandY = -2f, islandSize = 112, idleTimeoutNever = true, idleTimeoutMs = 9_000,
+            animSpeedPortrait = "snappy", hapticStrength = "off", disabledEvents = setOf("music"), disabledNotificationPackages = setOf("a.b"),
+            autoExpandOnNotification = false, dnd = DndChoice.Off, showMusicLyrics = false, bubbles = 1,
+            middle = listOf(MiddleKind.Message, MiddleKind.Music), spinCover = false, showOnLockScreen = false, hideAllOnLockScreen = true,
+            lockScreenPrivacy = "AppIconOnly", hideInFullscreen = false, hideIconsBehindIsland = false, clockGap = 0, batteryGap = 17,
+            blockSystemPopups = false, keepAlive = false, stockIslandOff = false, themeMode = "light", recordLogs = true
+        )
+        val store = mutablePreferencesOf()
+        writeSettings(store, changed)
+        assertEquals(changed, readSettings(store))
+        writeSettings(store, changed.copy(middle = emptyList()))
+        assertEquals("nobody before others is a choice, too", emptyList<MiddleKind>(), readSettings(store).middle)
+    }
+
+    @Test
+    fun `whoever had switched the bubble off up to 1 5 has none`() {
+        assertEquals(0, readSettings(preferencesOf(booleanPreferencesKey("second_bubble") to false)).bubbles)
+        assertEquals(2, readSettings(preferencesOf(booleanPreferencesKey("second_bubble") to true)).bubbles)
     }
 }

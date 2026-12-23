@@ -38,10 +38,10 @@ import com.victhorcaius.colorisland.xposed.LinkContract
 import com.victhorcaius.colorisland.util.sendIntentWithOptions
 
 /** What the buttons on a card do. */
-class CardActions(private val context: Context, private val repository: INotificationRepository) {
+open class CardActions(private val context: Context, private val repository: INotificationRepository) {
 
     /** Presses one of the card's own buttons. True when its app got it. */
-    fun press(card: IslandNotification, action: IslandNotificationAction): Boolean = when {
+    open fun press(card: IslandNotification, action: IslandNotificationAction): Boolean = when {
         card.mode == IslandMode.Flashlight -> true.also { TorchWatch.turnOff(context) }
         card.key == HotspotStateMonitor.KEY_HOTSPOT -> true.also { HotspotUtil.turnOff(context) }
         else -> {
@@ -75,10 +75,10 @@ class CardActions(private val context: Context, private val repository: INotific
         if (card.isCallRinging) repository.removeNotification(card.key)
     }
 
-    fun playPause(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.PlayPause(card.packageName))
-    fun next(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.SkipNext(card.packageName))
-    fun previous(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.SkipPrevious(card.packageName))
-    fun seek(card: IslandNotification, ms: Long) = repository.sendCommand(ColorIslandCommand.SeekTo(card.packageName, ms))
+    open fun playPause(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.PlayPause(card.packageName))
+    open fun next(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.SkipNext(card.packageName))
+    open fun previous(card: IslandNotification) = repository.sendCommand(ColorIslandCommand.SkipPrevious(card.packageName))
+    open fun seek(card: IslandNotification, ms: Long) = repository.sendCommand(ColorIslandCommand.SeekTo(card.packageName, ms))
 
     /** The system's own list of speakers and headphones, for this player. */
     fun chooseOutput(card: IslandNotification) {
@@ -90,7 +90,7 @@ class CardActions(private val context: Context, private val repository: INotific
         }
     }
 
-    fun reply(card: IslandNotification, action: IslandNotificationAction, text: String): Boolean {
+    open fun reply(card: IslandNotification, action: IslandNotificationAction, text: String): Boolean {
         val intent = action.pendingIntent ?: return false
         val key = action.remoteInputKey ?: return false
         val filled = Intent()
@@ -108,7 +108,7 @@ class CardActions(private val context: Context, private val repository: INotific
         return sent
     }
 
-    fun copy(code: String) {
+    open fun copy(code: String) {
         val clip = ClipData.newPlainText("code", code)
         clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)

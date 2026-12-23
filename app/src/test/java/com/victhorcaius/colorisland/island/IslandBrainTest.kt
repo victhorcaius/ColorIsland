@@ -12,6 +12,7 @@ package com.victhorcaius.colorisland.island
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandNotificationAction
+import com.victhorcaius.colorisland.model.MiddleKind
 import com.victhorcaius.colorisland.util.UnlockScan
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -34,7 +35,7 @@ class IslandBrainTest {
         .copy(actionIntents = listOf(IslandNotificationAction("Decline", null), IslandNotificationAction("Answer", null)))
 
     private fun brain(rules: BrainRules = BrainRules(), test: suspend TestScope.(IslandBrain) -> Unit) = runTest {
-        val brain = IslandBrain(backgroundScope)
+        val brain = IslandBrain(backgroundScope) { testScheduler.currentTime }
         brain.rules = rules
         test(brain)
     }
@@ -205,7 +206,7 @@ class IslandBrainTest {
         assertTrue(b.scene.value.others.isEmpty())
         assertEquals(Swiped.Away, b.swipe(1))
         assertEquals(Swiped.Back, b.swipe(1))
-        assertEquals("mail", b.key)
+        assertEquals("with music in the middle", "song", b.key)
         assertEquals(2, b.scene.value.others.size)
     }
 
@@ -280,18 +281,69 @@ class IslandBrainTest {
     private val IslandBrain.row get() = scene.value.let { listOf(it.leftBubble?.key, it.card?.key, it.rightBubble?.key) }
 
     @Test
-    fun `the second goes to the right, what comes after it to the left`() = brain(BrainRules(autoHide = false)) { b ->
+    fun `music keeps the middle, the second goes to the right, what comes after it to the left`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song))
         assertEquals(listOf(null, "song", null), b.row)
         b.show(listOf(song, timer))
-        assertEquals("the second takes the middle", listOf(null, "timer", "song"), b.row)
+        assertEquals(listOf(null, "song", "timer"), b.row)
         b.show(listOf(song, timer, watch))
-        assertEquals("a third leaves both where they are", listOf("watch", "timer", "song"), b.row)
+        assertEquals(listOf("watch", "song", "timer"), b.row)
         b.show(listOf(song, timer, watch, card("chat")))
-        assertEquals("the newest is seen, the one before it waits", listOf("chat", "timer", "song"), b.row)
+        assertEquals("the newest is seen, the one before it waits", listOf("chat", "song", "timer"), b.row)
         assertEquals(3, b.scene.value.others.size)
         b.show(listOf(song, timer, watch))
-        assertEquals("who waited is back", listOf("watch", "timer", "song"), b.row)
+        assertEquals("who waited is back", listOf("watch", "song", "timer"), b.row)
+    }
+
+    @Test
+    fun `what matters more takes the middle, and of two bubbles news takes the less important one`() = brain(BrainRules(autoHide = false)) { b ->
+        val chat = card("chat")
+        val torch = card("torch", IslandMode.Flashlight)
+        b.show(listOf(chat))
+        b.show(listOf(chat, timer))
+        assertEquals("a timer before a message", listOf(null, "timer", "chat"), b.row)
+        b.show(listOf(chat, timer, song))
+        assertEquals("music before the timer", "song", b.key)
+        assertEquals(setOf("chat", "timer"), listOfNotNull(b.row.first(), b.row.last()).toSet())
+        b.show(listOf(chat, timer, song, torch))
+        assertEquals("the timer keeps its bubble", setOf("torch", "timer"), listOfNotNull(b.row.first(), b.row.last()).toSet())
+        assertEquals("song", b.key)
+        // The music ends: not the neighbour follows but what matters most
+        b.show(listOf(chat, timer, torch))
+        assertEquals("timer", b.key)
+        b.show(listOf(chat, torch))
+        b.show(listOf(chat, torch, song))
+        assertEquals("song", b.key)
+    }
+
+    @Test
+    fun `whom the user brings to the middle stays there`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song))
+        b.show(listOf(song, timer))
+        b.choose("timer")
+        assertEquals(listOf(null, "timer", "song"), b.row)
+        b.show(listOf(song, timer, watch))
+        b.show(listOf(song.copy(mediaIsPlaying = false), timer, watch))
+        b.show(listOf(song, timer, watch))
+        assertEquals("even when the music starts anew", "timer", b.key)
+        assertTrue(b.row.all { it != null })
+        b.show(listOf(song, watch))
+        assertEquals("once it ends music is back in the middle", "song", b.key)
+    }
+
+    @Test
+    fun `the user decides about the order`() = brain(BrainRules(autoHide = false)) { b ->
+        val chat = card("chat")
+        b.show(listOf(song))
+        b.show(listOf(song, timer))
+        b.show(listOf(song, timer, chat))
+        assertEquals("song", b.key)
+        b.rules = BrainRules(autoHide = false, middle = listOf(MiddleKind.Message, MiddleKind.Clock))
+        assertEquals("shown at once", "chat", b.key)
+        b.show(listOf(song, timer))
+        assertEquals("timer", b.key)
+        b.rules = BrainRules(autoHide = false, middle = emptyList())
+        assertEquals("all alike: nobody has to go", "timer", b.key)
     }
 
     @Test
@@ -300,11 +352,11 @@ class IslandBrainTest {
         b.show(listOf(song, timer))
         b.show(listOf(song, timer, watch))
         b.choose("watch")
-        assertEquals(listOf("timer", "watch", "song"), b.row)
-        b.choose("song")
-        assertEquals(listOf("timer", "song", "watch"), b.row)
-        b.show(listOf(timer, watch))
-        assertEquals("the right one moves up when the middle ends", listOf("timer", "watch", null), b.row)
+        assertEquals(listOf("song", "watch", "timer"), b.row)
+        b.choose("timer")
+        assertEquals(listOf("song", "timer", "watch"), b.row)
+        b.show(listOf(song, watch))
+        assertEquals("song", b.key)
         b.show(listOf(watch))
         assertEquals(listOf(null, "watch", null), b.row)
     }
@@ -313,7 +365,7 @@ class IslandBrainTest {
     fun `swiping brings every one of them to the middle, with its neighbours beside it`() = brain(BrainRules(autoHide = false)) { b ->
         val all = listOf(song, timer, watch, card("chat"), card("mail"))
         for (n in 1..all.size) b.show(all.take(n))
-        assertEquals(listOf("mail", "timer", "song"), b.row)
+        assertEquals(listOf("mail", "song", "timer"), b.row)
         val seen = arrayListOf(b.key)
         var before = b.row
         while (b.swipe(-1) == Swiped.ToAnother) {
@@ -348,6 +400,29 @@ class IslandBrainTest {
     }
 
     @Test
+    fun `a single bubble is on the right and always shows somebody`() = brain(BrainRules(autoHide = false, bubbles = 1)) { b ->
+        b.show(listOf(song))
+        b.show(listOf(song, timer))
+        assertEquals(listOf(null, "song", "timer"), b.row)
+        b.show(listOf(song, timer, watch))
+        assertEquals("news is seen", listOf(null, "song", "watch"), b.row)
+        val seen = arrayListOf(b.key)
+        while (b.swipe(1) == Swiped.ToAnother) {
+            seen += b.key
+            assertEquals(null, b.row.first())
+            assertTrue("even at the end of the strip", b.row.last() != null)
+        }
+        b.reveal()
+        while (b.swipe(-1) == Swiped.ToAnother) seen += b.key
+        assertEquals(setOf<String?>("song", "timer", "watch"), seen.toSet())
+        b.reveal()
+        val beside = b.row.last()!!
+        val middle = b.key
+        b.choose(beside)
+        assertEquals(listOf(null, beside, middle), b.row)
+    }
+
+    @Test
     fun `whoever leads the strip gets a neighbour on both sides`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, timer, watch))
         assertEquals(listOf("watch", "song", "timer"), b.row)
@@ -358,13 +433,12 @@ class IslandBrainTest {
         b.show(listOf(song, timer, watch, card("chat")))
         assertTrue(b.row.all { it != null })
         assertEquals("timer", b.key)
-        // The app of the middle one is opened and takes it away: its neighbour follows
-        val right = b.row.last()
+        // The app of the middle one is opened and takes it away
         b.leave("timer")
-        assertEquals(right, b.key)
+        assertEquals("song", b.key)
         b.show(listOf(song, watch, card("chat")))
         pass(IslandBrain.OPENED_MS + 1)
-        assertEquals(right, b.key)
+        assertEquals("song", b.key)
         assertTrue(b.row.all { it != null })
     }
 
@@ -377,15 +451,43 @@ class IslandBrainTest {
         b.open("chat")
         assertEquals(Stage.Card, b.stage)
         assertEquals("chat", b.key)
-        assertEquals("the middle stays at the lens meanwhile", "timer", b.scene.value.others.first().key)
+        assertEquals("the middle stays at the lens meanwhile", "song", b.scene.value.others.first().key)
         pass(IslandBrain.OPEN_MS + 1)
-        assertEquals(listOf("chat", "timer", "song"), b.row)
+        assertEquals(listOf("chat", "song", "timer"), b.row)
         // Taken up by the user it keeps the middle
         b.show(listOf(song, timer, card("chat", at = 2L)))
         b.open("chat")
         b.engage()
         b.close()
-        assertEquals(listOf("song", "chat", "timer"), b.row)
+        assertEquals("chat", b.key)
+        assertTrue(b.row.all { it != null })
+    }
+
+    @Test
+    fun `one message after the other from the same app opens a short card`() = brain(BrainRules(autoHide = false)) { b ->
+        fun chat(n: Long) = card("chat", at = n)
+        fun send(n: Long) { b.show(listOf(song, chat(n))); b.open("chat") }
+        b.show(listOf(song))
+        send(1)
+        assertFalse(b.scene.value.brief)
+        pass(IslandBrain.OPEN_MS + 1)
+        send(2)
+        assertEquals(Stage.Card, b.stage)
+        assertTrue(b.scene.value.brief)
+        pass(IslandBrain.BRIEF_MS + 1)
+        assertEquals("and for a shorter time", Stage.Capsule, b.stage)
+        assertFalse(b.scene.value.brief)
+        send(3)
+        b.engage()
+        assertFalse("pulled down it shows all", b.scene.value.brief)
+        assertTrue(b.scene.value.whole)
+        b.close()
+        b.show(listOf(song, chat(3), card("mail")))
+        b.open("mail")
+        assertFalse("another app is another matter", b.scene.value.brief)
+        pass(IslandBrain.AGAIN_MS)
+        send(4)
+        assertFalse("after a pause it begins anew", b.scene.value.brief)
     }
 
     @Test
@@ -396,7 +498,7 @@ class IslandBrainTest {
             b.show(listOf(song, timer, ringing))
             assertEquals("call", b.key)
         }
-        brain(BrainRules(autoHide = false, bubbles = false)) { b ->
+        brain(BrainRules(autoHide = false, bubbles = 0)) { b ->
             b.show(listOf(song))
             b.show(listOf(song, timer))
             b.show(listOf(song, timer, watch))
@@ -446,8 +548,9 @@ class IslandBrainTest {
         assertEquals("song", b.key)
         b.close()
         b.show(listOf(song, card("chat", at = 2L)))
-        assertEquals("chat", b.key)
+        assertEquals("beside the music", listOf(null, "song", "chat"), b.row)
         b.open("chat")
+        assertEquals("chat", b.key)
         b.typing(true)
         b.show(listOf(song, card("chat", at = 2L), card("mail")))
         b.open("mail")

@@ -11,11 +11,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.victhorcaius.colorisland.util.Smoothness
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.service.SystemServiceRecovery
 import com.victhorcaius.colorisland.ui.app.AppRoot
+import com.victhorcaius.colorisland.util.AppScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -34,11 +34,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Smoothness.screenOpen = true
+        AppScreen.set(true)
     }
 
     override fun onStop() {
-        Smoothness.screenOpen = false
+        AppScreen.set(false)
         super.onStop()
     }
 

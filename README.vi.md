@@ -17,18 +17,23 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
 
 - Viên nhỏ ở camera cho tin nhắn, nhạc từ mọi app, cuộc gọi, hẹn giờ, ghi âm, chỉ đường, tải xuống, sạc pin và nhiều thứ
   khác. Chạm vào là mở thành thẻ kính với các nút của app
-- Việc thứ hai cùng chạy tách ra như giọt nước thành bong bóng tròn bên phải, việc thêm nữa ở bên trái. Chạm bong bóng để nó
-  đổi chỗ với cái ở giữa (tắt được, ảnh bìa xoay khi phát nhạc cũng tắt được)
+- Nhạc luôn đứng giữa, các việc ít quan trọng hơn tách ra như giọt nước thành bong bóng tròn hai bên. Bạn tự sắp thứ tự ưu
+  tiên và chọn hai, một hay không có bong bóng
+- Chạm bong bóng để nó đổi chỗ với cái ở giữa, bạn tự đưa cái nào vào giữa thì cái đó ở lại
 - Vuốt trái hoặc phải để lần lượt xem tất cả thông báo, vuốt ngược lại để về đúng cái cũ: bong bóng hai bên cho thấy cái kế
   tiếp ở mỗi phía. Vuốt quá cái cuối cùng thì đảo chui hẳn ra sau camera, không để lại gì nên không ám màn
 - Khi mở, các việc khác xếp bên dưới thẻ đầu, vừa màn hình bao nhiêu hiện bấy nhiêu; dòng cuối cho biết còn mấy cái nữa và
   chạm vào là xem tiếp
+- Tin nhắn mới tự mở thành thẻ (tắt được). Cùng một app nhắn liên tiếp thì từ tin thứ hai thẻ gọn hơn; khi bật Không làm phiền
+  thì tin chỉ hiện nhỏ, hoặc tắt hẳn đảo
 - Tắt đảo gốc và Live Alerts của ColorOS khi đang chạy, ẩn icon thanh trạng thái nằm sau đảo
 - Khi xoay ngang, đảo hiện và ẩn cùng thanh trạng thái, thanh này được giữ lại khi bạn đang dùng đảo. Lúc ẩn đảo là một vòng
   tròn nhỏ có ảnh ở giữa thanh
 - Animation mở khoá bằng khuôn mặt và vân tay, tia sáng trắng chạy một vòng quanh camera khi có app mở camera trước
 - Không hiện trên màn hình luôn bật, tự ẩn khi xem video hoặc chơi game toàn màn hình
 - Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ
+- Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
+  loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo
 - Tiếng Anh và tiếng Việt
 
 ## Cần gì
@@ -56,7 +61,7 @@ Không bật module thì đảo vẫn chạy, nhưng đảo gốc của ColorOS 
 **Cập nhật và nhật ký thay đổi** nằm trong tab Hệ thống. App không tự kiểm tra ngầm, chỉ khi bạn bấm nút. Bản mới chỉ được cài
 nếu ký cùng khoá với app đang dùng.
 
-![Thiết lập, ghi chú và cài đặt](docs/app.webp)
+![Điện thoại thu nhỏ, kéo đảo và thứ tự ưu tiên ở giữa](docs/app.webp)
 
 ## Tự build
 

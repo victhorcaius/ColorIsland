@@ -7,6 +7,7 @@
 
 package com.victhorcaius.colorisland.data
 
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TimerRings
@@ -222,13 +223,13 @@ class ColorIslandNotificationRepository(
     }
 }
 
-/** Something that happened on the phone itself. While Do Not Disturb is on it does not open the island. */
+/** Something that happened on the phone itself. While Do Not Disturb is on it opens the island only if the user wants that. */
 fun INotificationRepository.postSystemEvent(
     card: IslandNotification,
     @Suppress("UNUSED_PARAMETER") eventId: String,
-    @Suppress("UNUSED_PARAMETER") settings: ColorIslandSettings,
+    settings: ColorIslandSettings,
     wantsExpand: Boolean = true
-) = postNotification(card, autoExpand = wantsExpand && !DoNotDisturbState.isOn())
+) = postNotification(card, autoExpand = wantsExpand && (settings.dnd == DndChoice.Open || !DoNotDisturbState.isOn()))
 
 sealed interface ColorIslandCommand {
     data class CancelNotification(val key: String) : ColorIslandCommand

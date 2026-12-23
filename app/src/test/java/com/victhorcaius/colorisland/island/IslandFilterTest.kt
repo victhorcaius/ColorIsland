@@ -10,6 +10,7 @@
 package com.victhorcaius.colorisland.island
 
 import com.victhorcaius.colorisland.data.ColorIslandSettings
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
@@ -32,6 +33,15 @@ class IslandFilterTest {
         assertEquals("not known what is in front", listOf(song), IslandFilter.visible(listOf(song), on, null, false))
         assertTrue(IslandFilter.visible(listOf(song), on, song.packageName, false).isEmpty())
         assertEquals("a message is news in its own app too", listOf(chat), IslandFilter.visible(listOf(chat), on, "chat", false))
+    }
+
+    @Test
+    fun `news does not open while Do Not Disturb is on, unless the user wants it`() {
+        assertTrue(IslandFilter.opens(chat, on))
+        assertEquals(false, IslandFilter.opens(chat, on, quiet = true))
+        assertTrue(IslandFilter.opens(chat, on.copy(dnd = DndChoice.Open), quiet = true))
+        assertEquals("nor when it never opens", false, IslandFilter.opens(chat, on.copy(dnd = DndChoice.Open, autoExpandOnNotification = false), quiet = true))
+        assertEquals("but it is there", listOf(chat), IslandFilter.visible(listOf(chat), on, null, false))
     }
 
     @Test

@@ -20,9 +20,6 @@ import kotlinx.coroutines.withContext
  * installed app from half translated code until some night, and gives the threads that draw the app in front the right of way.
  */
 object Smoothness {
-    /** The app's own screen is open: the process must not end now. */
-    @Volatile var screenOpen = false
-
     private const val TAG = "Smoothness"
     private const val STORE = "smoothness"
     private const val KEY = "translated"

@@ -59,7 +59,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,12 +77,11 @@ import androidx.core.graphics.drawable.toBitmap
 import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.AppShortcutProvider
 import com.victhorcaius.colorisland.data.ColorIslandSettings
-import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.LaunchableApp
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Events that belong together share one tile. */
@@ -139,10 +137,47 @@ private fun lockChoice(s: ColorIslandSettings): LockChoice = when {
 
 /** Second tab: what comes to the island. */
 @Composable
-internal fun ContentTab(repository: ColorIslandSettingsRepository, settings: ColorIslandSettings, gate: Gate, onApps: () -> Unit) {
-    val scope = rememberCoroutineScope()
+internal fun ContentTab(editor: SettingsEditor, gate: Gate, onApps: () -> Unit) {
+    val settings = editor.now
     val c = LocalAppColors.current
-    fun save(block: suspend () -> Unit) { scope.launch { block() } }
+    fun set(how: (ColorIslandSettings) -> ColorIslandSettings) = editor.change(how)
+
+    Group(stringResource(R.string.news_title)) {
+        SwitchRow(
+            stringResource(R.string.auto_open), settings.autoExpandOnNotification, { on -> set { it.copy(autoExpandOnNotification = on) } },
+            note = stringResource(if (settings.autoExpandOnNotification) R.string.auto_open_on_note else R.string.auto_open_note)
+        )
+        Choice(stringResource(R.string.dnd_title)) {
+            // With news that never opens there is nothing to keep from opening
+            val choices = if (settings.autoExpandOnNotification) DndChoice.entries else listOf(DndChoice.Quiet, DndChoice.Off)
+            ChoiceBar(
+                choices.map {
+                    it to stringResource(
+                        when (it) {
+                            DndChoice.Open -> R.string.dnd_open
+                            DndChoice.Quiet -> if (settings.autoExpandOnNotification) R.string.dnd_quiet else R.string.dnd_same
+                            DndChoice.Off -> R.string.dnd_off
+                        }
+                    )
+                },
+                if (settings.dnd in choices) settings.dnd else DndChoice.Quiet, { choice -> set { it.copy(dnd = choice) } }
+            )
+            Text(
+                stringResource(
+                    when {
+                        settings.dnd == DndChoice.Off -> R.string.dnd_off_note
+                        !settings.autoExpandOnNotification -> R.string.dnd_same_note
+                        settings.dnd == DndChoice.Open -> R.string.dnd_open_note
+                        else -> R.string.dnd_quiet_note
+                    }
+                ), style = AppType.note, color = c.inkSoft
+            )
+        }
+        SwitchRow(
+            stringResource(R.string.only_island), settings.blockSystemPopups, { on -> set { it.copy(blockSystemPopups = on) } },
+            note = stringResource(if (gate.module.popups) R.string.only_island_note else R.string.needs_module)
+        )
+    }
 
     Group(stringResource(R.string.events_title), stringResource(R.string.events_note)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,42 +187,15 @@ internal fun ContentTab(repository: ColorIslandSettingsRepository, settings: Col
                         EventTile(
                             stringResource(group.label), group.icon, group.tint,
                             group.events.any { settings.isEventEnabled(it.id) },
-                            { on -> save { group.events.forEach { repository.setEventEnabled(it.id, on) } } },
+                            { on ->
+                                val ids = group.events.map { it.id }.toSet()
+                                set { it.copy(disabledEvents = if (on) it.disabledEvents - ids else it.disabledEvents + ids) }
+                            },
                             Modifier.weight(1f)
                         )
                     }
                 }
             }
-        }
-    }
-
-    Group(stringResource(R.string.notifications_title)) {
-        SwitchRow(
-            stringResource(R.string.only_island), settings.blockSystemPopups,
-            { on -> save { repository.setBlockSystemPopups(on) } },
-            note = stringResource(if (gate.module.popups) R.string.only_island_note else R.string.needs_module)
-        )
-        SwitchRow(
-            stringResource(R.string.auto_open), settings.autoExpandOnNotification,
-            { on -> save { repository.setAutoExpandOnNotification(on) } }, note = stringResource(R.string.auto_open_note)
-        )
-        Choice(stringResource(R.string.lock_title)) {
-            ChoiceBar(
-                listOf(
-                    LockChoice.Full to stringResource(R.string.lock_full),
-                    LockChoice.IconOnly to stringResource(R.string.lock_icon),
-                    LockChoice.CallsOnly to stringResource(R.string.lock_calls),
-                    LockChoice.Nothing to stringResource(R.string.lock_nothing)
-                ),
-                lockChoice(settings),
-                { choice ->
-                    save {
-                        repository.setShowOnLockScreen(choice != LockChoice.Nothing)
-                        repository.setHideAllOnLockScreen(choice == LockChoice.CallsOnly)
-                        repository.setLockScreenPrivacy(if (choice == LockChoice.IconOnly) "AppIconOnly" else "FullContent")
-                    }
-                }
-            )
         }
         val off = settings.disabledNotificationPackages.size
         PlainRow(
@@ -197,9 +205,30 @@ internal fun ContentTab(repository: ColorIslandSettingsRepository, settings: Col
         ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), c.inkSoft) }
     }
 
+    Group(stringResource(R.string.lock_title)) {
+        ChoiceBar(
+            listOf(
+                LockChoice.Full to stringResource(R.string.lock_full),
+                LockChoice.IconOnly to stringResource(R.string.lock_icon),
+                LockChoice.CallsOnly to stringResource(R.string.lock_calls),
+                LockChoice.Nothing to stringResource(R.string.lock_nothing)
+            ),
+            lockChoice(settings),
+            { choice ->
+                set {
+                    it.copy(
+                        showOnLockScreen = choice != LockChoice.Nothing, hideAllOnLockScreen = choice == LockChoice.CallsOnly,
+                        lockScreenPrivacy = if (choice == LockChoice.IconOnly) "AppIconOnly" else "FullContent"
+                    )
+                }
+            },
+            Modifier.padding(vertical = 4.dp)
+        )
+    }
+
     Group(stringResource(R.string.event_music)) {
         SwitchRow(
-            stringResource(R.string.lyrics), settings.showMusicLyrics, { on -> save { repository.setShowMusicLyrics(on) } },
+            stringResource(R.string.lyrics), settings.showMusicLyrics, { on -> set { it.copy(showMusicLyrics = on) } },
             note = stringResource(R.string.lyrics_note)
         )
     }
@@ -207,9 +236,9 @@ internal fun ContentTab(repository: ColorIslandSettingsRepository, settings: Col
 
 /** Which apps may send their notifications to the island. */
 @Composable
-internal fun AppsPage(repository: ColorIslandSettingsRepository, settings: ColorIslandSettings, onBack: () -> Unit) {
+internal fun AppsPage(editor: SettingsEditor, onBack: () -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val settings = editor.now
     val c = LocalAppColors.current
     var query by remember { mutableStateOf("") }
     val apps by produceState<List<LaunchableApp>?>(null) {
@@ -253,8 +282,11 @@ internal fun AppsPage(repository: ColorIslandSettingsRepository, settings: Color
                     val on = app.packageName !in settings.disabledNotificationPackages
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .toggleable(on, role = Role.Switch) {
-                                scope.launch { repository.setAppExcluded(app.packageName, !it) }
+                            .toggleable(on, role = Role.Switch) { wanted ->
+                                editor.change {
+                                    val off = it.disabledNotificationPackages
+                                    it.copy(disabledNotificationPackages = if (wanted) off - app.packageName else off + app.packageName)
+                                }
                             }.padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {

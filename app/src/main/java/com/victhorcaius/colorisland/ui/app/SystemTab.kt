@@ -9,6 +9,10 @@
 
 package com.victhorcaius.colorisland.ui.app
 
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
@@ -25,6 +29,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,20 +53,20 @@ import androidx.compose.ui.unit.dp
 import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.ColorIslandSettings
-import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppUpdates
+import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.NeighbourApps
 import com.victhorcaius.colorisland.util.RestartHint
+import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Third tab: how the island sits in ColorOS, and what the app is. */
 @Composable
 internal fun SystemTab(
-    repository: ColorIslandSettingsRepository,
-    settings: ColorIslandSettings,
+    editor: SettingsEditor,
     gate: Gate,
     onSetup: () -> Unit,
     onRestart: () -> Unit
@@ -71,11 +76,11 @@ internal fun SystemTab(
     val c = LocalAppColors.current
     val path by ListenerCare.path.collectAsState()
     var copied by remember { mutableStateOf(false) }
-    fun save(block: suspend () -> Unit) { scope.launch { block() } }
+    val settings = editor.now
 
     /** For what the module does inside ColorOS: works at once, but a restart makes sure of it. */
-    fun saveForSystem(block: suspend () -> Unit) {
-        scope.launch { block() }
+    fun setInSystem(how: (ColorIslandSettings) -> ColorIslandSettings) {
+        editor.atOnce(how)
         RestartHint.mark(context)
     }
 
@@ -109,6 +114,11 @@ internal fun SystemTab(
             ),
             path != ListenerCare.Path.None
         )
+        LinkRow(stringResource(R.string.test_send), Icons.Rounded.Send, stringResource(R.string.test_send_note)) {
+            // The real island is away as long as this screen is open
+            quietly { context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            TestMessage.send(context)
+        }
         LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onClick = onSetup)
     }
 
@@ -116,22 +126,13 @@ internal fun SystemTab(
         val needs = stringResource(R.string.needs_module)
         SwitchRow(
             stringResource(R.string.stock_off), settings.stockIslandOff,
-            { on -> saveForSystem { repository.setStockIslandOff(on) } },
+            { on -> setInSystem { it.copy(stockIslandOff = on) } },
             note = if (gate.module.stock) stringResource(R.string.stock_off_note) else needs
         )
         SwitchRow(
-            stringResource(R.string.hide_icons), settings.hideIconsBehindIsland,
-            { on -> saveForSystem { repository.setHideIconsBehindIsland(on) } },
-            note = if (gate.module.icons) stringResource(R.string.hide_icons_note) else needs
-        )
-        SwitchRow(
             stringResource(R.string.keep_alive), settings.keepAlive,
-            { on -> saveForSystem { repository.setKeepAlive(on) } },
+            { on -> setInSystem { it.copy(keepAlive = on) } },
             note = if (gate.module.connected) stringResource(R.string.keep_alive_note) else needs
-        )
-        SwitchRow(
-            stringResource(R.string.fullscreen), settings.hideInFullscreen,
-            { on -> save { repository.setHideInFullscreen(on) } }, note = stringResource(R.string.fullscreen_note)
         )
         LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onClick = onRestart)
     }
@@ -142,7 +143,7 @@ internal fun SystemTab(
                 "system" to stringResource(R.string.look_phone), "light" to stringResource(R.string.look_light),
                 "dark" to stringResource(R.string.look_dark)
             ),
-            settings.themeMode, { save { repository.setThemeMode(it) } }, Modifier.padding(vertical = 4.dp)
+            settings.themeMode, { v -> editor.atOnce { it.copy(themeMode = v) } }, Modifier.padding(vertical = 4.dp)
         )
     }
 
@@ -161,7 +162,7 @@ internal fun SystemTab(
         LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_note), tint = c.bad) {
             scope.launch {
                 // Off first: ColorOS has its own island and icons back before the app goes
-                repository.setEnabled(false)
+                editor.atOnce { it.copy(enabled = false) }
                 AppUpdates.cleanUp(context)
                 delay(400L)
                 NeighbourApps.askToUninstall(context, context.packageName)
@@ -204,5 +205,16 @@ internal fun LanguageGroup(note: String? = null) {
             AppLanguage.ALL, AppLanguage.of(LocalConfiguration.current), { AppLanguage.choose(context, it) },
             Modifier.padding(vertical = 4.dp)
         )
+    }
+}
+
+/** Goes on when the screen it was asked for on is gone. */
+private object TestMessage {
+    private const val WAIT_MS = 1_600L
+    private val handler = Handler(Looper.getMainLooper())
+
+    fun send(context: Context) {
+        val app = context.applicationContext
+        handler.postDelayed({ DemoNotification.post(app) }, WAIT_MS)
     }
 }

@@ -23,11 +23,12 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
-import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.data.ColorIslandCommand
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
+import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.model.CallActionRole
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
@@ -44,7 +45,6 @@ import com.victhorcaius.colorisland.service.NotificationCardReader.miuiFocusActi
 import com.victhorcaius.colorisland.service.NotificationCardReader.readCustomViews
 import com.victhorcaius.colorisland.service.NotificationCardReader.resolveActions
 import com.victhorcaius.colorisland.service.NotificationCardReader.standardActionsOf
-import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.CallCardRules
 import com.victhorcaius.colorisland.util.CallStyleExtras
@@ -52,6 +52,7 @@ import com.victhorcaius.colorisland.util.ClockPackageRules
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.EnvironmentDiagnostics
+import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.NotificationFilter
 import com.victhorcaius.colorisland.util.NotificationMediaReader
 import com.victhorcaius.colorisland.util.NotificationTrace
@@ -75,6 +76,8 @@ import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import com.victhorcaius.colorisland.util.toIslandMode
 import com.victhorcaius.colorisland.util.transferKind
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,8 +87,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
-import javax.inject.Inject
 
 @AndroidEntryPoint
 class ColorIslandNotificationListenerService : NotificationListenerService() {
@@ -886,7 +887,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             !(mode == IslandMode.Notification && isSilentNotification(sbn, capturedRanking = capturedRanking))
         },
         quietedByDnd = {
-            val quieted = isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
+            val quieted = settings.dnd != DndChoice.Open && isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
             if (quieted) tracer.traceStage(sbn, "NO-AUTO-EXPAND", "stage=do-not-disturb mode=$mode")
             quieted
         },

@@ -11,6 +11,7 @@ package com.victhorcaius.colorisland.island
 
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
+import com.victhorcaius.colorisland.model.MiddleKind
 import com.victhorcaius.colorisland.model.IslandPriority
 import com.victhorcaius.colorisland.util.UnlockScan
 import java.util.Collections
@@ -49,6 +50,8 @@ data class Scene(
     val leftBubble: IslandNotification? = null,
     /** The user opened it, so everything is shown; a card that opened by itself shows only its own news. */
     val whole: Boolean = false,
+    /** It opened by itself for one more message of an app that has just sent one: only a line or two. */
+    val brief: Boolean = false,
     /** Which way the last switch went: -1, 0 (none) or 1. */
     val turn: Int = 0,
     /** Put away behind the hole: what a tap or a swipe there brings back, the one that would show first at the beginning. */
@@ -66,8 +69,13 @@ data class BrainRules(
     val hideAfterMs: Long = 5_000L,
     /** What is put away stays as a [Stage.Dot]. */
     val dot: Boolean = false,
-    /** There are bubbles beside the capsule. Once one of them is taken, news stands on the left and leaves the middle alone. */
-    val bubbles: Boolean = true
+    /**
+     * How many bubbles there are beside the capsule. A single one is on the right. With two of them news stands on the left as
+     * soon as the right one is taken.
+     */
+    val bubbles: Int = 2,
+    /** Who has the middle before others; whatever is not in here comes last and all alike. */
+    val middle: List<MiddleKind> = MiddleKind.DEFAULT
 )
 
 /**
@@ -76,14 +84,20 @@ data class BrainRules(
  * With auto-hide off nothing in this class ever takes an event away by itself: it leaves when its app ends it or the user
  * swipes it into the camera. Everything runs on the thread of [scope].
  */
-class IslandBrain(private val scope: CoroutineScope) {
+class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Long = { System.nanoTime() / 1_000_000L }) {
     private val _scene = MutableStateFlow(Scene())
     val scene: StateFlow<Scene> = _scene
 
     var rules = BrainRules()
         set(value) {
             if (field == value) return
+            val order = field.middle != value.middle
             field = value
+            // The user has just put them in another order and wants to see it
+            if (order && !(open && openedByUser)) {
+                picked = null
+                focus = shown().minByOrNull { weight(it) * 2 + if (it.key == focus) 0 else 1 }?.key
+            }
             publish()
             restartTimers()
         }
@@ -107,16 +121,24 @@ class IslandBrain(private val scope: CoroutineScope) {
     /** The group in the middle. */
     private var main: String? = null
 
+    /** The user has brought it there by a swipe or a tap: then it stays, whatever would come before it otherwise. */
+    private var picked: String? = null
+
     /** Who was there when the strip was last put right, null when it has to be done again. */
     private var settled: Set<String>? = null
 
     /** Who had the middle before a card opened by itself; it gets it back when that folds up again. */
     private var back: String? = null
 
-    /** What was shown when everything was put away. */
+    /** What was shown when everything was put away, and whether the user had picked it. */
     private var left: String? = null
+    private var leftPicked = false
     private var open = false
     private var openedByUser = false
+    private var brief = false
+
+    /** When a message of each app last opened the island. */
+    private val told = HashMap<String, Long>()
     private var turn = 0
     private var covered = false
     private var aside = false
@@ -140,7 +162,7 @@ class IslandBrain(private val scope: CoroutineScope) {
         val groups = list.mapTo(LinkedHashSet()) { it.group }
         val row = strip.toList()
         strip.retainAll(groups)
-        // What is new stands on the left of the middle
+        if (picked !in groups) picked = null
         for (group in (groups - strip.toSet()).reversed()) moveBeside(group)
         var changed = false
         for (card in list) {
@@ -148,13 +170,13 @@ class IslandBrain(private val scope: CoroutineScope) {
             if (old != null && !isNews(old, card)) continue
             away.remove(card.key)
             if (old != null && card.group == opened) opened = null
-            // The newest event is the one to look at, but it does not push a call or an open card aside
-            if (known || focus == null) if (goesBeside(card)) moveBeside(card.group) else if (mayTakeOver(card)) focus = card.key
+            // What matters most has the middle, all other news stands beside it; nobody pushes a call or an open card aside
+            if (known) if (goesBeside(card)) moveBeside(card.group) else if (mayTakeOver(card)) focus = card.key
             changed = true
         }
         if (focus != null && focus !in keys) {
-            // What stood beside it moves up
             focus = successor(row, before[focus]?.group)
+            main = groupOf(focus)
             turn = 0
             if (open) shut()
         }
@@ -165,6 +187,8 @@ class IslandBrain(private val scope: CoroutineScope) {
     /** [key] arrived and is worth opening by itself. */
     fun open(key: String) {
         val card = cards.firstOrNull { it.key == key } ?: return
+        val again = card.mode == IslandMode.Notification && told[card.group].let { it != null && clock() - it < AGAIN_MS }
+        told[card.group] = clock()
         if (covered || !mayTakeOver(card)) return
         away.remove(key)
         if (!open) {
@@ -176,6 +200,7 @@ class IslandBrain(private val scope: CoroutineScope) {
             open = true
             openedByUser = false
         }
+        brief = again && !openedByUser
         focus = key
         turn = 0
         publish()
@@ -228,6 +253,10 @@ class IslandBrain(private val scope: CoroutineScope) {
         if (typing == on) return
         typing = on
         if (on) openedByUser = true
+        if (on && brief) {
+            brief = false
+            publish()
+        }
         restartTimers()
     }
 
@@ -235,6 +264,10 @@ class IslandBrain(private val scope: CoroutineScope) {
     fun engage() {
         if (!open || openedByUser) return
         openedByUser = true
+        if (brief) {
+            brief = false
+            publish()
+        }
         restartTimers()
     }
 
@@ -264,9 +297,10 @@ class IslandBrain(private val scope: CoroutineScope) {
             return Swiped.Away
         }
         focus = next.first().key
-        main = next.first().group
+        pick(next.first().group)
         turn = way
         if (open) openedByUser = true
+        brief = false
         publish()
         restartTimers()
         return Swiped.ToAnother
@@ -288,7 +322,7 @@ class IslandBrain(private val scope: CoroutineScope) {
         val here = strip.indexOf(main)
         val there = strip.indexOf(group)
         if (here >= 0 && there >= 0) Collections.swap(strip, here, there)
-        main = group
+        pick(group)
         focus = key
         turn = 0
         publish()
@@ -300,8 +334,9 @@ class IslandBrain(private val scope: CoroutineScope) {
         if (!open || typing) return
         val card = shown().firstOrNull { it.key == key } ?: return
         focus = key
-        main = card.group
+        pick(card.group)
         openedByUser = true
+        brief = false
         turn = 1
         publish()
         restartTimers()
@@ -309,7 +344,7 @@ class IslandBrain(private val scope: CoroutineScope) {
 
     /** All at once behind the lens, only a ringing call stays. */
     fun hide() {
-        left = current()?.key ?: left
+        remember()
         shut()
         cards.filterNot { it.mustStay() }.forEach { away += it.key }
         focus = null
@@ -327,7 +362,8 @@ class IslandBrain(private val scope: CoroutineScope) {
         shut()
         turn = 0
         // Whoever takes the place keeps it
-        focus = successor(strip, opened) ?: current()?.key
+        focus = successor(strip, opened)
+        main = groupOf(focus)
         publish()
         restartTimers()
         openedJob?.cancel()
@@ -358,6 +394,7 @@ class IslandBrain(private val scope: CoroutineScope) {
     private fun shut() {
         if (open && !openedByUser) back?.let { group -> shown().firstOrNull { it.group == group }?.let { focus = it.key } }
         back = null
+        brief = false
         open = false
         openedByUser = false
         typing = false
@@ -366,13 +403,37 @@ class IslandBrain(private val scope: CoroutineScope) {
     private fun bringBack() {
         away.clear()
         settled = null
-        focus = left?.takeIf { key -> cards.any { it.key == key } }
+        val first = firstOf(cards)
+        focus = first?.key
+        picked = first?.group.takeIf { leftPicked && first?.key == left }
         turn = 0
     }
 
+    /** The smaller, the closer to the middle. A call that rings needs an answer and is before all. */
+    private fun weight(card: IslandNotification): Int =
+        if (card.mustStay()) 0 else rules.middle.indexOf(MiddleKind.of(card)).let { if (it < 0) LAST else it + 1 }
+
+    private fun pick(group: String) {
+        main = group
+        picked = group
+    }
+
+    private fun remember() {
+        val now = current() ?: return
+        left = now.key
+        leftPicked = now.group == picked
+        picked = null
+    }
+
+    /** Who comes back first: the one the user had picked, else what matters most, and of several alike the one seen last. */
+    private fun firstOf(list: List<IslandNotification>): IslandNotification? =
+        list.firstOrNull { it.key == left && leftPicked } ?: list.minByOrNull { weight(it) * 2 + if (it.key == left) 0 else 1 }
+
+    private fun groupOf(key: String?): String? = cards.firstOrNull { it.key == key }?.group
+
     private fun shown(): List<IslandNotification> = cards.filter { it.key !in away && it.group != opened }
 
-    private fun current(): IslandNotification? = shown().let { list -> list.firstOrNull { it.key == focus } ?: list.firstOrNull() }
+    private fun current(): IslandNotification? = shown().let { list -> list.firstOrNull { it.key == focus } ?: list.minByOrNull { weight(it) } }
 
     /** One group for each app that sends messages, one for each of the other events, in their order on the strip. */
     private fun groups(of: List<IslandNotification> = shown()): List<List<IslandNotification>> =
@@ -385,27 +446,43 @@ class IslandBrain(private val scope: CoroutineScope) {
         return (1 until groups.size).map { groups[(at + it).mod(groups.size)].first() }.sortedBy { it.group != main }
     }
 
-    /** Who follows when [gone] ends: the one on its right, or else the one on its left. */
+    /** Who follows when [gone] ends: another one of the same group, else what matters most; of several alike the nearest, right first. */
     private fun successor(row: List<String>, gone: String?): String? {
         val at = row.indexOf(gone)
         if (at < 0) return null
-        val there = shown().mapTo(HashSet()) { it.group }
-        val next = row.drop(at).firstOrNull { it in there } ?: row.take(at).lastOrNull { it in there }
-        return shown().firstOrNull { it.group == next }?.key
+        val there = shown()
+        return (row.drop(at) + row.take(at).reversed()).mapNotNull { group -> there.firstOrNull { it.group == group } }
+            .let { near -> near.firstOrNull { it.group == gone } ?: near.minByOrNull { weight(it) } }?.key
     }
 
-    /** The middle and one bubble are taken by others: news stands beside them and leaves them where they are. */
-    private fun goesBeside(card: IslandNotification): Boolean =
-        rules.bubbles && !card.mustStay() && !(open && openedByUser) && card.group != main &&
-            shown().mapTo(HashSet()) { it.group }.let { main in it && (it - card.group).size >= 2 }
+    /**
+     * Whether news stands beside the middle and leaves it alone: when something that matters more is there or the user has
+     * picked it, and among equals once a bubble is taken.
+     */
+    private fun goesBeside(card: IslandNotification): Boolean {
+        if (rules.bubbles == 0 || card.mustStay() || open && openedByUser || card.group == main) return false
+        val now = shown().firstOrNull { it.group == main } ?: return false
+        if (picked == main || weight(card) != weight(now)) return picked == main || weight(card) > weight(now)
+        return rules.bubbles > 1 && shown().mapTo(HashSet()) { it.group }.let { (it - card.group).size >= 2 }
+    }
 
-    /** To the place on the left of the middle; who is beside it already stays there. */
+    /**
+     * To a place next to the middle: the free one, right before left, else where the less important one stands. Who is there
+     * already stays. A single bubble is on the right.
+     */
     private fun moveBeside(group: String) {
-        val row = groups().map { it.first().group }
-        val away = row.indexOf(group) - row.indexOf(main)
-        if (group in strip && main in row && abs(away) == 1) return
+        val row = groups().map { it.first() }.filter { it.group in strip }
+        val at = row.indexOfFirst { it.group == main }
+        if (at < 0) {
+            if (group !in strip) strip.add(0, group)
+            return
+        }
+        val right = row.getOrNull(at + 1)
+        val left = row.getOrNull(at - 1)
+        if (group == right?.group || rules.bubbles > 1 && group == left?.group) return
+        val toRight = rules.bubbles < 2 || right == null || left != null && weight(right) > weight(left)
         strip.remove(group)
-        strip.add(strip.indexOf(main).coerceAtLeast(0), group)
+        strip.add(strip.indexOf(main) + if (toRight) 1 else 0, group)
     }
 
     /**
@@ -413,12 +490,16 @@ class IslandBrain(private val scope: CoroutineScope) {
      * last one of the longer side goes round to the other. A swipe or a tapped bubble changes nothing here.
      */
     private fun settle(now: IslandNotification) {
-        if (now.group != main) settled = null
+        val fresh = now.group != main
+        if (fresh) picked = null
         main = now.group
+        focus = now.key
         val row = groups().map { it.first().group }
-        if (row.toSet() == settled) return
+        if (row.toSet() == settled && !fresh) return
         settled = row.toSet()
-        if (row.size < 3) return
+        // Pushed out of the middle by news one goes to the first bubble, the one on the right
+        if (row.size == 2 && fresh && row.last() == main) move(row.first(), strip.indexOf(main) + 1)
+        if (row.size < 3 || rules.bubbles < 2) return
         if (row.first() == main) move(row.last(), strip.indexOf(main))
         else if (row.last() == main) move(row.first(), strip.indexOf(main) + 1)
     }
@@ -444,12 +525,12 @@ class IslandBrain(private val scope: CoroutineScope) {
             covered || aside -> Scene(Stage.Hidden)
             now != null -> Scene(
                 if (open) Stage.Card else Stage.Capsule, now, others = othersThan(now),
-                rightBubble = beside(now, 1), leftBubble = beside(now, -1), whole = open && openedByUser,
+                rightBubble = beside(now, 1), leftBubble = beside(now, -1), whole = open && openedByUser, brief = open && brief,
                 turn = turn
             )
             else -> {
                 val waiting = cards.filter { it.key in away }
-                val first = waiting.firstOrNull { it.key == left } ?: waiting.firstOrNull()
+                val first = firstOf(waiting)
                 if (first == null) Scene(Stage.Hidden)
                 else Scene(if (rules.dot) Stage.Dot else Stage.Hidden, behind = listOf(first) + othersThan(first, waiting))
             }
@@ -457,9 +538,14 @@ class IslandBrain(private val scope: CoroutineScope) {
     }
 
     private fun beside(now: IslandNotification, way: Int): IslandNotification? {
-        if (!rules.bubbles) return null
         val groups = groups()
-        return groups.getOrNull(groups.indexOfFirst { it.first().group == now.group } + way)?.first()
+        val at = groups.indexOfFirst { it.first().group == now.group }
+        return when {
+            rules.bubbles > 1 -> groups.getOrNull(at + way)
+            // A single one shows whoever is next, on whichever side that is
+            rules.bubbles == 1 && way > 0 -> groups.getOrNull(at + 1) ?: groups.getOrNull(at - 1)
+            else -> null
+        }?.first()
     }
 
     private fun restartTimers() {
@@ -470,6 +556,7 @@ class IslandBrain(private val scope: CoroutineScope) {
         if (open) {
             val wait = when {
                 card.mustStay() -> return
+                brief -> BRIEF_MS
                 !openedByUser -> OPEN_MS
                 rules.autoHide -> READ_MS
                 else -> return
@@ -481,7 +568,7 @@ class IslandBrain(private val scope: CoroutineScope) {
         } else if (rules.autoHide && shown().any { !it.staysOut() }) {
             hideJob = scope.launch {
                 delay(rules.hideAfterMs)
-                left = current()?.key ?: left
+                remember()
                 shown().filterNot { it.staysOut() }.forEach { away += it.key }
                 focus = null
                 turn = 0
@@ -491,8 +578,14 @@ class IslandBrain(private val scope: CoroutineScope) {
     }
 
     companion object {
+        private const val LAST = 100
+
         /** A card that opened by itself closes again after this. */
         const val OPEN_MS = 5_000L
+        const val BRIEF_MS = 3_500L
+
+        /** A message that follows the one before from the same app within this time is one more of a row. */
+        const val AGAIN_MS = 60_000L
 
         /** Long enough for a sheet of the system to be there; as long as that covers the island it stays away anyway. */
         const val ASIDE_MS = 1_200L

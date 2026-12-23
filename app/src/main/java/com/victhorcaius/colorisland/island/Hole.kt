@@ -158,7 +158,9 @@ data class IslandFrame(
     /** False on a screen that lies on its side: the camera is elsewhere then, and [hole] only the middle of the status bar. */
     val lens: Boolean = true,
     /** A card is never wider than on the upright screen. */
-    val cardRoom: Float = screenWidth
+    val cardRoom: Float = screenWidth,
+    /** There is a bubble on either side: the capsule draws in, so that clock and battery keep their room. */
+    val tight: Boolean = false
 ) {
     val centreX: Float get() = hole.centreX
     val centreY: Float get() = hole.centreY
@@ -170,7 +172,8 @@ data class IslandFrame(
     val lensGap: Float = if (lens) hole.size + 8f * density else 14f * density
 
     /** ColorOS gives its capsule three widths, the widest 167 dp: a changing figure inside does not make it twitch. */
-    val widths: List<Float> = (if (lens) listOf(104f, 136f, 167f) else listOf(76f, 104f, 136f, 167f)).map { min(it * density * scale, screenWidth * 0.62f) }
+    val widths: List<Float> = (if (lens) listOf(104f, 136f, 167f) else listOf(76f, 104f, 136f, 167f))
+        .map { min(min(it, if (tight) 148f else it) * density * scale, screenWidth * 0.62f) }
 
     /** Room on either side of the lens at the widest. */
     val sideLimit: Float = max((widths.last() - lensGap) / 2f, 0f)
@@ -183,6 +186,9 @@ data class IslandFrame(
     /** An open card hangs 8 dp below the status bar and 16 dp from either side, as in ColorOS. */
     val cardWidth: Float = min(min(screenWidth, cardRoom) - 2f * 16f * density, 440f * density) * cardScale
     val cardLeft: Float get() = (screenWidth - cardWidth) / 2f
+
+    /** Cards are in the middle of the screen, wherever the lens is. */
+    val cardCentreX: Float get() = screenWidth / 2f
     val cardTop: Float get() = max(statusBar + 8f * density, max(centreY + capsuleHeight / 2f, hole.bottom) + 5f * density)
     val cardRadius: Float get() = 26f * density * cardScale
 

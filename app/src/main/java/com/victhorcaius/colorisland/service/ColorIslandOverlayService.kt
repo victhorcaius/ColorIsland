@@ -52,12 +52,16 @@ import com.victhorcaius.colorisland.island.IslandView
 import com.victhorcaius.colorisland.island.IslandWorld
 import com.victhorcaius.colorisland.island.Scene
 import com.victhorcaius.colorisland.island.Stage
+import com.victhorcaius.colorisland.island.touchArea
+import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandCover
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.AppLogRecorder
+import com.victhorcaius.colorisland.util.AppScreen
+import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.FrontApp
 import com.victhorcaius.colorisland.util.FullscreenDetector
 import com.victhorcaius.colorisland.util.HapticKind
@@ -143,6 +147,12 @@ class ColorIslandOverlayService : AccessibilityService() {
     /** Some app uses the front camera. */
     private val camera = MutableStateFlow(false)
 
+    /** Do Not Disturb is on. */
+    private val quiet = MutableStateFlow(false)
+
+    /** Switched on, and not sent away by Do Not Disturb. */
+    private fun wanted(s: ColorIslandSettings, still: Boolean) = s.enabled && !(still && s.dnd == DndChoice.Off)
+
     /** Counts up when the screen itself changed: another resolution, another density. */
     private val screenChange = MutableStateFlow(0)
     private lateinit var frame: StateFlow<IslandFrame>
@@ -171,6 +181,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                 onOrigin = { x, y -> origin.value = x to y }
             )
             awake.value = screen.inUse()
+            quiet.value = DoNotDisturbState.isOn()
             locked.value = keyguardUp()
             turned.value = landscape(resources.configuration)
             listenToPhone()
@@ -230,19 +241,19 @@ class ColorIslandOverlayService : AccessibilityService() {
     // ---- events in, scenes out
 
     private fun startBrain() {
-        collect("Events", combine(notificationRepository.notifications, settings, front, locked) { cards, s, app, lock ->
-            if (s.enabled) IslandFilter.visible(cards, s, app, lock) else emptyList()
+        collect("Events", combine(notificationRepository.notifications, settings, front, locked, quiet) { cards, s, app, lock, still ->
+            if (wanted(s, still)) IslandFilter.visible(cards, s, app, lock) else emptyList()
         }.distinctUntilChanged()) { brain.show(it) }
 
         collect("Arrivals", notificationRepository.autoExpandEvent) { key ->
             val card = notificationRepository.notifications.value.firstOrNull { it.key == key }
-            if (card != null && IslandFilter.opens(card, settings.value)) brain.open(key)
+            if (card != null && IslandFilter.opens(card, settings.value, quiet.value)) brain.open(key)
             notificationRepository.settleAutoExpand(key)
         }
 
-        collect("Rules", combine(settings, turned) { s, _ -> s }) { s ->
-            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.secondBubble)
-            UnlockScan.enabled = s.enabled && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
+        collect("Rules", combine(settings, turned, quiet) { s, _, _ -> s }) { s ->
+            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.bubbles, middle = s.middle)
+            UnlockScan.enabled = wanted(s, quiet.value) && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
             AppLogRecorder.applySetting(applicationContext, s.recordLogs)
         }
 
@@ -250,8 +261,8 @@ class ColorIslandOverlayService : AccessibilityService() {
         val noBar = combine(turned, ModuleLink.bar, listedBar, engaged) { side, told, listed, used -> side && !BarWatch.shown(told, listed) && !used }
         val outOfTheWay = combine(shadeOpen, noBar, fullscreen, locked, settings) { shade, side, full, lock, s ->
             shade || side || (full && s.hideInFullscreen && !lock) || (lock && !s.showOnLockScreen)
-        }.combine(glowing) { out, eye -> out || eye }.distinctUntilChanged()
-        collect("Cover", combine(outOfTheWay, settings.map { it.enabled }.distinctUntilChanged(), awake) { out, on, lit -> Triple(out, on, lit) }) { (out, on, lit) ->
+        }.combine(glowing) { out, eye -> out || eye }.combine(AppScreen.open) { out, own -> out || own }.distinctUntilChanged()
+        collect("Cover", combine(outOfTheWay, combine(settings, quiet, ::wanted).distinctUntilChanged(), awake) { out, on, lit -> Triple(out, on, lit) }) { (out, on, lit) ->
             brain.cover(out || !lit)
             if (out || !lit) setTyping(false)
             // While the island is out of the way ColorOS pops notifications up itself again
@@ -285,7 +296,7 @@ class ColorIslandOverlayService : AccessibilityService() {
      */
     private fun renewWhenIdle() {
         val stage = brain.scene.value.stage
-        val busy = engaged.value || Smoothness.screenOpen || glowing.value || stage == Stage.Card || stage == Stage.Unlock
+        val busy = engaged.value || AppScreen.open.value || glowing.value || stage == Stage.Card || stage == Stage.Unlock
         if (!busy && ModuleLink.status.value.server) {
             AppLogRecorder.i(TAG, "starting again with translated code")
             Process.killProcess(Process.myPid())
@@ -295,7 +306,7 @@ class ColorIslandOverlayService : AccessibilityService() {
     /** The front camera is in use. Not for the look for a face at the lock screen, which is over once the phone is open. */
     private val glowing = MutableStateFlow(false)
     private var farLight = false
-    private val glow = Runnable { glowing.value = camera.value && !locked.value && awake.value && settings.value.enabled }
+    private val glow = Runnable { glowing.value = camera.value && !locked.value && awake.value && wanted(settings.value, quiet.value) }
 
     private fun cameraChanged() {
         handler.removeCallbacks(glow)
@@ -317,6 +328,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             engaged.value = finger || scene.stage == Stage.Card
             if (scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Unlock) touchFor(scene, null)
         }
+        collect("Gaps", settings.map { it.clockGap to it.batteryGap }.distinctUntilChanged()) { tellCover(covers) }
         collect("Camera", combine(camera, locked, awake) { _, _, _ -> }) { cameraChanged() }
         collect("Glow", combine(glowing, turned) { on, side -> on && side }.distinctUntilChanged()) { far ->
             if (!far) return@collect
@@ -342,13 +354,13 @@ class ColorIslandOverlayService : AccessibilityService() {
             if (Smoothness.translate(this)) renewWhenIdle()
         }
         // Taken away altogether while the phone sleeps: a window without frames would leave its last picture on the screen
-        collect("Window", combine(enabled, awake) { on, lit -> on && lit }.distinctUntilChanged()) { on ->
+        collect("Window", combine(combine(settings, quiet, ::wanted), awake) { on, lit -> on && lit }.distinctUntilChanged()) { on ->
             if (on) {
                 window.show { Island() }
                 handler.postDelayed({ Smoothness.raiseThreads() }, THREADS_MS)
             } else {
                 window.hide()
-                ModuleLink.setCover(null)
+                tellCover(null)
             }
         }
     }
@@ -365,7 +377,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         val look = remember(now, writes, on, lock) {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
-                bubble = now.secondBubble, spin = now.spinCover,
+                bubbles = now.bubbles, spin = now.spinCover,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             )
         }
@@ -384,35 +396,20 @@ class ColorIslandOverlayService : AccessibilityService() {
         )
     }
 
-    /** What takes a touch: the island with a little room for the finger, or the lens when something waits behind it. */
     private fun touchFor(scene: Scene, goal: Extent?) {
-        val f = frame.value
-        val d = f.density
-        val rect = when (scene.stage) {
-            Stage.Unlock -> Rect()
-            Stage.Card, Stage.Capsule -> if (goal == null) return else {
-                val side = if (scene.stage == Stage.Capsule) 12f * d else 0f
-                Rect(
-                    floor(goal.left - side).toInt(), if (scene.stage == Stage.Capsule) 0 else floor(goal.top).toInt(),
-                    ceil(goal.right + side).toInt(), ceil(goal.bottom + if (scene.stage == Stage.Capsule) 7f * d else 2f * d).toInt()
-                )
-            }
-            Stage.Dot -> Rect(
-                floor(f.centreX - f.hole.size / 2f - 22f * d).toInt(), 0,
-                ceil(f.centreX + f.hole.size / 2f + 22f * d).toInt(), ceil(f.hole.bottom + 9f * d).toInt()
-            )
-            Stage.Hidden -> if (!scene.waiting) Rect() else Rect(
-                floor(f.centreX - f.hole.size / 2f - 30f * d).toInt(), 0,
-                ceil(f.centreX + f.hole.size / 2f + 30f * d).toInt(), ceil(f.hole.bottom + 9f * d).toInt()
-            )
-        }
-        window.touchable(rect)
+        val area = touchArea(scene, goal, frame.value) ?: return
+        window.touchable(Rect(floor(area.left).toInt(), floor(area.top).toInt(), ceil(area.right).toInt(), ceil(area.bottom).toInt()))
     }
 
+    /** What the island covers of the status bar at the moment, window px. */
+    private var covers: Extent? = null
+
     private fun tellCover(extent: Extent?) {
+        covers = extent
         val (x, y) = origin.value
-        val gap = ICON_GAP_DP * frame.value.density
-        ModuleLink.setCover(extent?.let { IslandCover(it.left + x - gap, it.right + x + gap, it.top + y) })
+        val dp = frame.value.density
+        val s = settings.value
+        ModuleLink.setCover(extent?.let { IslandCover(it.left + x - s.clockGap * dp, it.right + x + s.batteryGap * dp, it.top + y) })
     }
 
     private fun setTyping(on: Boolean) {
@@ -482,6 +479,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                     }
                     Intent.ACTION_SCREEN_OFF -> lookAtScreen()
                     Intent.ACTION_USER_PRESENT -> locked.value = false
+                    NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> quiet.value = DoNotDisturbState.isOn()
                 }
             }
         }
@@ -519,6 +517,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
             },
             RECEIVER_NOT_EXPORTED
         )
@@ -735,8 +734,6 @@ class ColorIslandOverlayService : AccessibilityService() {
         /** Longer than any way back to the capsule. */
         private const val SMALL_AGAIN_MS = 1_200L
 
-        /** Icons beside the island keep this much away from it, the brackets of the capsule included. */
-        private const val ICON_GAP_DP = 10f
         private const val LOOK_AGAIN_MS = 450L
         private const val SILENT_BACK_MS = 250L
 
