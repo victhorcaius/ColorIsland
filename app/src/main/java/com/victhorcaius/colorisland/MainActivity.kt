@@ -11,6 +11,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.victhorcaius.colorisland.util.Smoothness
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.service.SystemServiceRecovery
@@ -29,6 +30,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         setContent { AppRoot(settingsRepository, notificationRepository) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Smoothness.screenOpen = true
+    }
+
+    override fun onStop() {
+        Smoothness.screenOpen = false
+        super.onStop()
     }
 
     override fun onResume() {

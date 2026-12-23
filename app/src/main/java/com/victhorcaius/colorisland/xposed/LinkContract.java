@@ -19,7 +19,7 @@ public final class LinkContract {
      * Raised whenever the hooks change. They read it when they load, so an app updated since then sees that they are older
      * than itself and need a restart; an update of the app alone needs none.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     public static final String OVERLAY_SERVICE = "com.victhorcaius.colorisland.service.ColorIslandOverlayService";
 
     public static final String LISTENER_SERVICE =
@@ -64,6 +64,11 @@ public final class LinkContract {
     /** App to system server: take the right to read notifications away and give it again, so the listener is bound anew. */
     public static final int TX_RENEW_LISTENER = 12;
 
+    /** System UI to app: 1 while the status bar is on the screen, also when it was only swiped in for a moment. */
+    public static final int TX_BAR = 13;
+    /** App to system UI: 1 while a status bar that was swiped in has to stay. */
+    public static final int TX_HOLD_BAR = 14;
+
     /** Tag of the app's own sample notification, the only one of its own it shows on the island. */
     public static final String DEMO_TAG = "colorisland_demo";
     /** Where ColorOS writes down the exact place of the camera hole. */
@@ -91,6 +96,7 @@ public final class LinkContract {
     public static final int FEATURE_STOCK = 1 << 2;
     public static final int FEATURE_UNLOCK = 1 << 3;
     public static final int FEATURE_RELAY = 1 << 4;
+    public static final int FEATURE_BAR = 1 << 5;
 
     /** Settings.Global, 1 while the island must stay on: read by the hook in the system server. */
     public static final String GUARD = "colorisland_guard";

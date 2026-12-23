@@ -36,6 +36,12 @@ data class ColorIslandSettings(
     val autoExpandOnNotification: Boolean = true,
     val showMusicLyrics: Boolean = true,
 
+    /** A second event stands beside the capsule as a bubble. */
+    val secondBubble: Boolean = true,
+
+    /** Covers turn while the music plays. */
+    val spinCover: Boolean = true,
+
     // ---- the lock screen
     val showOnLockScreen: Boolean = true,
     val hideAllOnLockScreen: Boolean = false,

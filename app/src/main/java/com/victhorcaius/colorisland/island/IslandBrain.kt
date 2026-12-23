@@ -23,6 +23,9 @@ import kotlinx.coroutines.launch
 enum class Stage {
     /** Nothing but the camera hole, whether or not something waits behind it. */
     Hidden,
+
+    /** Put away on a screen that lies on its side, where no camera hides it: a small round picture is left. */
+    Dot,
     Capsule,
     Card,
 
@@ -52,7 +55,9 @@ enum class Swiped { Nowhere, ToAnother, Away, Back }
 
 data class BrainRules(
     val autoHide: Boolean = true,
-    val hideAfterMs: Long = 5_000L
+    val hideAfterMs: Long = 5_000L,
+    /** What is put away stays as a [Stage.Dot]. */
+    val dot: Boolean = false
 )
 
 /**
@@ -86,12 +91,18 @@ class IslandBrain(private val scope: CoroutineScope) {
     private var opened: String? = null
     private var openedJob: Job? = null
 
+    /** The group shown now and the one before it: the two change places, the rest waits. */
+    private var main: String? = null
+    private var beside: String? = null
+
     /** What was shown when everything was put away. */
     private var left: String? = null
     private var open = false
     private var openedByUser = false
     private var turn = 0
     private var covered = false
+    private var aside = false
+    private var asideJob: Job? = null
     private var held = false
     private var typing = false
     private var unlock: UnlockScan.State? = null
@@ -123,7 +134,8 @@ class IslandBrain(private val scope: CoroutineScope) {
             changed = true
         }
         if (focus != null && focus !in keys) {
-            focus = null
+            // What stood beside it moves up
+            focus = shown().firstOrNull { it.group == beside }?.key
             turn = 0
             if (open) shut()
         }
@@ -153,6 +165,21 @@ class IslandBrain(private val scope: CoroutineScope) {
         if (on) shut()
         publish()
         restartTimers()
+    }
+
+    /** Something of the system opens on top, started from the island: it steps aside in one movement for a moment. */
+    fun stepAside() {
+        aside = true
+        shut()
+        publish()
+        restartTimers()
+        asideJob?.cancel()
+        asideJob = scope.launch {
+            delay(ASIDE_MS)
+            aside = false
+            publish()
+            restartTimers()
+        }
     }
 
     fun unlock(state: UnlockScan.State) {
@@ -190,7 +217,7 @@ class IslandBrain(private val scope: CoroutineScope) {
     fun tap() {
         when (_scene.value.stage) {
             Stage.Capsule -> openNow()
-            Stage.Hidden -> if (away.isNotEmpty() && !covered) {
+            Stage.Hidden, Stage.Dot -> if (away.isNotEmpty() && !covered && !aside) {
                 bringBack()
                 openNow()
             }
@@ -203,7 +230,7 @@ class IslandBrain(private val scope: CoroutineScope) {
      * before. Beyond the last one on either side everything goes behind the lens, and a swipe there brings it back.
      */
     fun swipe(way: Int): Swiped {
-        if (covered || typing || unlock != null) return Swiped.Nowhere
+        if (covered || aside || typing || unlock != null) return Swiped.Nowhere
         val now = current() ?: return if (reveal()) Swiped.Back else Swiped.Nowhere
         val groups = groups()
         val next = groups.getOrNull(groups.indexOfFirst { it.first().group == now.group } + way)
@@ -227,6 +254,16 @@ class IslandBrain(private val scope: CoroutineScope) {
         publish()
         restartTimers()
         return true
+    }
+
+    /** The one beside the capsule was tapped: the two change places. */
+    fun choose(key: String) {
+        if (covered || aside || typing || open) return
+        if (shown().none { it.key == key }) return
+        focus = key
+        turn = 0
+        publish()
+        restartTimers()
     }
 
     /** All at once behind the lens, only a ringing call stays. */
@@ -297,11 +334,11 @@ class IslandBrain(private val scope: CoroutineScope) {
     private fun groups(of: List<IslandNotification> = shown()): List<List<IslandNotification>> =
         of.groupBy { it.group }.entries.sortedBy { strip.indexOf(it.key) }.map { it.value }
 
-    /** The first events of all other groups: those after it, then those before it. */
+    /** The first events of all other groups: the one that was shown last, then those after this one and those before it. */
     private fun othersThan(now: IslandNotification, of: List<IslandNotification> = shown()): List<IslandNotification> {
         val groups = groups(of)
         val at = groups.indexOfFirst { group -> group.any { it.key == now.key } }
-        return (1 until groups.size).map { groups[(at + it).mod(groups.size)].first() }
+        return (1 until groups.size).map { groups[(at + it).mod(groups.size)].first() }.sortedByDescending { it.group == beside }
     }
 
     private fun mayTakeOver(card: IslandNotification): Boolean {
@@ -312,10 +349,13 @@ class IslandBrain(private val scope: CoroutineScope) {
 
     private fun publish() {
         val now = current()
-        if (now == null) shut()
+        if (now == null) shut() else if (now.group != main) {
+            beside = main
+            main = now.group
+        }
         _scene.value = when {
             unlock != null -> Scene(Stage.Unlock, unlock = unlock)
-            covered -> Scene(Stage.Hidden)
+            covered || aside -> Scene(Stage.Hidden)
             now != null -> Scene(
                 if (open) Stage.Card else Stage.Capsule, now, others = othersThan(now), whole = open && openedByUser,
                 turn = turn
@@ -323,7 +363,8 @@ class IslandBrain(private val scope: CoroutineScope) {
             else -> {
                 val waiting = cards.filter { it.key in away }
                 val first = waiting.firstOrNull { it.key == left } ?: waiting.firstOrNull()
-                Scene(Stage.Hidden, behind = if (first == null) emptyList() else listOf(first) + othersThan(first, waiting))
+                if (first == null) Scene(Stage.Hidden)
+                else Scene(if (rules.dot) Stage.Dot else Stage.Hidden, behind = listOf(first) + othersThan(first, waiting))
             }
         }
     }
@@ -331,7 +372,7 @@ class IslandBrain(private val scope: CoroutineScope) {
     private fun restartTimers() {
         hideJob?.cancel()
         closeJob?.cancel()
-        if (held || typing || covered || unlock != null) return
+        if (held || typing || covered || aside || unlock != null) return
         val card = current() ?: return
         if (open) {
             val wait = when {
@@ -359,6 +400,9 @@ class IslandBrain(private val scope: CoroutineScope) {
     companion object {
         /** A card that opened by itself closes again after this. */
         const val OPEN_MS = 5_000L
+
+        /** Long enough for a sheet of the system to be there; as long as that covers the island it stays away anyway. */
+        const val ASIDE_MS = 1_200L
 
         /** An app that has been opened from its card has this long to take the event away. */
         const val OPENED_MS = 2_500L

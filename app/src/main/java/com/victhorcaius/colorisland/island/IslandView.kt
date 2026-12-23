@@ -120,6 +120,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the island asks of the world around it. */
 interface IslandWorld {
     fun tap()
+
+    /** The bubble was tapped, [card] is in it. */
+    fun choose(card: IslandNotification)
     fun close()
     fun hide()
 
@@ -131,6 +134,9 @@ interface IslandWorld {
     fun engage()
     fun openShade()
     fun openApp(card: IslandNotification)
+
+    /** The system's list of speakers and headphones. */
+    fun chooseOutput(card: IslandNotification)
     fun buzz(kind: HapticKind)
     fun unlockDone(session: Int)
 }
@@ -138,6 +144,10 @@ interface IslandWorld {
 class IslandLook(
     val speed: AnimationSpeed = AnimationSpeed.NORMAL,
     val lyrics: Boolean = true,
+    /** A second event stands beside the capsule as a bubble; else two small brackets say that there is more. */
+    val bubble: Boolean = true,
+    /** Covers turn while the music plays. */
+    val spin: Boolean = true,
     /** Locked, and no text is to be seen. */
     val private: Boolean = false,
     val awake: Boolean = true,
@@ -158,9 +168,9 @@ private class Goal(val width: Float, val height: Float, val top: Float, val radi
 /** The one black shape. It is only ever drawn from these numbers, so it cannot be in two places. */
 @Stable
 internal class Blob(frame: IslandFrame) {
-    val width = Animatable(frame.hole.size * REST)
-    val height = Animatable(frame.hole.size * REST)
-    val top = Animatable(frame.centreY - frame.hole.size * REST / 2f)
+    val width = Animatable(frame.restSize)
+    val height = Animatable(frame.restSize)
+    val top = Animatable(frame.restTop)
     val radius = Animatable(frame.hole.size)
     val seen = Animatable(0f)
 
@@ -171,6 +181,9 @@ internal class Blob(frame: IslandFrame) {
     var light by mutableStateOf(Offset.Zero)
     val lit = Animatable(0f)
     val press = Animatable(0f)
+
+    /** 0..1: how far the bubble has come out of the capsule. */
+    val bubble = Animatable(0f)
 
     /** It is the tile of an unlock, which opens and closes in two steps. */
     var tile = false
@@ -191,17 +204,13 @@ internal class Blob(frame: IslandFrame) {
         )
     }
 
-    /** What the island covers of the status bar. A card hangs below it. */
-    fun cover(frame: IslandFrame): Extent? {
-        if (seen.value <= 0f) return null
-        return extent(frame).takeIf { it.top < frame.hole.bottom } ?: resting
-    }
-
-    companion object {
-        /** At rest the shape hides inside the lens. */
-        const val REST = 0.86f
-    }
 }
+
+/** At rest the shape hides inside the lens. Where there is none it is small, and gone altogether a moment later. */
+private val IslandFrame.restSize: Float get() = hole.size * if (lens) 0.86f else 0.5f
+
+/** Without a lens it comes down from the edge together with the status bar and leaves the same way. */
+private val IslandFrame.restTop: Float get() = if (lens) centreY - restSize / 2f else -restSize - 2f * density
 
 private class BlobShape(private val e: Extent) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
@@ -210,6 +219,7 @@ private class BlobShape(private val e: Extent) : Shape {
 
 private sealed interface Face {
     data object None : Face
+    data class Dot(val key: String) : Face
     data class Capsule(val key: String) : Face
     data class Card(val key: String) : Face
     data class Unlock(val session: Int, val kind: UnlockScan.Kind) : Face
@@ -217,6 +227,7 @@ private sealed interface Face {
 
 private fun faceOf(scene: Scene): Face = when (scene.stage) {
     Stage.Hidden -> Face.None
+    Stage.Dot -> Face.Dot(scene.behind.firstOrNull()?.key.orEmpty())
     Stage.Capsule -> Face.Capsule(scene.card?.key.orEmpty())
     Stage.Card -> Face.Card(scene.card?.key.orEmpty())
     Stage.Unlock -> scene.unlock?.let { Face.Unlock(it.session, it.kind) } ?: Face.None
@@ -236,13 +247,17 @@ internal fun IslandView(
     world: IslandWorld,
     actions: CardActions,
     onTyping: (Boolean) -> Unit = {},
+    /** The front camera, when some app uses it: light goes round it. */
+    eye: Eye? = null,
     /** Where the shape is going, told once before it starts moving. */
     onGoal: (Scene, Extent) -> Unit = { _, _ -> },
-    /** Every frame: where the shape is, null while it is gone. */
+    /** What it covers of the status bar from now on, null for nothing. Told once for each movement. */
     onExtent: (Extent?) -> Unit = {},
+    onMoving: (Boolean) -> Unit = {},
     onRest: (Stage) -> Unit = {}
 ) {
-    val blob = remember { Blob(frame) }
+    // Another screen, another island: nothing slides over from where it was before the phone was turned
+    val blob = remember(frame.lens, frame.screenWidth) { Blob(frame) }
     val sizes = remember { mutableStateMapOf<Face, IntSize>() }
     val face = faceOf(scene)
     val goal = goalOf(scene, face, frame, sizes[face])
@@ -252,6 +267,7 @@ internal fun IslandView(
     val report by rememberUpdatedState(onExtent)
     val aim by rememberUpdatedState(onGoal)
     val rest by rememberUpdatedState(onRest)
+    val moving by rememberUpdatedState(onMoving)
     val scope = rememberCoroutineScope()
     val slow = look.speed.userDurationMs(1000) / 1000f
     val more = if (scene.stage == Stage.Card && scene.whole) scene.others.take(MORE_CARDS) else emptyList()
@@ -259,47 +275,64 @@ internal fun IslandView(
     val room = remember { mutableIntStateOf(0) }
     val bodies = remember { Bodies() }
 
-    LaunchedEffect(goal?.width, goal?.height, goal?.top, goal?.radius, face::class) {
+    LaunchedEffect(blob, goal?.width, goal?.height, goal?.top, goal?.radius, face::class) {
         if (goal == null) return@LaunchedEffect
+        moving(true)
         // Cut off at the edge of a window that is still small it would only look like a wide bar
         if (room.intValue < goal.top + goal.height) withTimeoutOrNull(ROOM_MS) {
             snapshotFlow { room.intValue }.first { it >= goal.top + goal.height }
         }
         blob.moveTo(goal, face, look.speed, frameNow)
+        moving(false)
         rest(faceStage(face))
+    }
+    val bubble = scene.others.firstOrNull().takeIf { look.bubble && scene.stage == Stage.Capsule }
+    val reach = if (bubble != null) frame.bubbleReach else 0f
+    // The icons beside the island step back once for each movement, and not with every frame of it
+    val beside = blob.resting
+    LaunchedEffect(blob, goal?.width, face::class, beside, reach) {
+        val covers = when {
+            face is Face.Card -> beside
+            goal == null || face == Face.None -> null
+            else -> goal.extent(frameNow).let { it.copy(right = it.right + reach) }
+        }
+        // They come back only when it is out of their way
+        if (covers == null) delay(if (face is Face.Card) 160L else (300 * slow).toLong())
+        report(covers)
     }
     val glass = LocalGlass.current
     val pane = remember(glass, glass.blurs) { glass.pane() }
     val tint by animateColorAsState(cardTint(scene.card), tween(400), label = "tint")
     val trail = remember { Trail() }.also { it.step(face) }
     val under = if (more.isEmpty()) 0 else moreHeight.intValue
-    LaunchedEffect(goal?.width, goal?.height, goal?.top, face::class, under) {
-        if (goal != null) aim(sceneNow, goal.extent(frameNow).let { it.copy(bottom = it.bottom + under) })
+    LaunchedEffect(blob, goal?.width, goal?.height, goal?.top, face::class, under, reach) {
+        if (goal != null) aim(sceneNow, goal.extent(frameNow).let { it.copy(right = it.right + reach, bottom = it.bottom + under) })
     }
     LaunchedEffect(face) {
         sizes.keys.retainAll { it == face || it is Face.Capsule || it is Face.Card }
     }
-    LaunchedEffect(Unit) {
-        snapshotFlow { blob.cover(frameNow) }.collectLatest { report(it) }
-    }
-
     CompositionLocalProvider(
         // The island has fixed room around the lens, a large system font must not push it apart
         LocalDensity provides Density(frame.density, LocalDensity.current.fontScale.coerceIn(0.9f, 1.1f)),
-        LocalAwake provides look.awake
+        LocalAwake provides look.awake,
+        LocalSpin provides look.spin
     ) {
         Box(
             Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
                 .islandGestures(scope, blob, { sceneNow }, { frameNow }, world, touched = { bodies.hurry = it })
         ) {
-            Brackets(blob, frame, scene.stage == Stage.Capsule && scene.others.isNotEmpty())
+            EyeLight(eye, frame.density)
+            if (look.bubble) Bubble(bubble, blob, frame, slow)
+            else Brackets(blob, frame, scene.stage == Stage.Capsule && scene.others.isNotEmpty())
             Resting(blob, scene.others.firstOrNull().takeIf { scene.stage == Stage.Card && !scene.whole }, frame, look, slow)
             // What a tap would open, the first card and the ones below it
+            val away = scene.stage == Stage.Hidden || scene.stage == Stage.Dot
             val next = if (scene.stage == Stage.Capsule) scene.card else scene.behind.firstOrNull()
             Ahead(next, bodies, frame, look, world, actions, slow, Modifier.onSizeChanged { size -> next?.let { sizes[Face.Card(it.key)] = size } })
             MoreCards(
-                (if (scene.stage == Stage.Hidden) scene.behind.drop(1) else scene.others).take(MORE_CARDS),
-                more.isNotEmpty(), bodies, blob, frame, look, world, actions, slow
+                (if (away) scene.behind.drop(1) else scene.others).take(MORE_CARDS),
+                more.isNotEmpty(), if (frame.lens || goal == null) Int.MAX_VALUE else (room.intValue - goal.top - goal.height - 10f * frame.density).toInt(),
+                bodies, blob, frame, look, world, actions, slow
             ) { moreHeight.intValue = it }
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -339,6 +372,7 @@ internal fun IslandView(
     }
 }
 
+/** As many as there is room for. */
 private const val MORE_CARDS = 3
 
 /** Which face came before the present one: how it comes and goes depends on that. */
@@ -369,11 +403,12 @@ private fun AnimatedVisibilityScope.faceLook(shown: Face, trail: Trail, turned: 
         shown is Face.Card -> tween(ms(300), easing = Middle)
         other is Face.Unlock -> tween(ms(220), ms(230), Flow)
         shown is Face.Capsule && other is Face.Card -> tween(ms(220), ms(300), Flow)
+        shown is Face.Dot -> tween(ms(220), ms(90), Flow)
         shown is Face.Capsule -> tween(ms(250), ms(50), Flow)
         else -> tween(ms(160), ms(120))
     }
     val far = when {
-        shown is Face.Unlock -> 0f
+        shown is Face.Unlock || shown is Face.Dot -> 0f
         sideways -> 3f
         shown is Face.Card -> 12f
         else -> 9f
@@ -401,6 +436,10 @@ private fun GraphicsLayerScope.follow(shown: Face, trail: Trail, blob: Blob, fra
             middle = frame.centreY
             s = 0.6f + 0.4f * alpha
         }
+        shown is Face.Dot -> {
+            middle = frame.centreY
+            s = (e.height / own.height).coerceIn(0.1f, 1.6f)
+        }
         shown is Face.Capsule -> {
             middle = frame.centreY
             s = (e.width / own.width).coerceIn(0.1f, 1.15f)
@@ -410,6 +449,14 @@ private fun GraphicsLayerScope.follow(shown: Face, trail: Trail, blob: Blob, fra
     transformOrigin = TransformOrigin(frame.centreX / size.width, middle / size.height)
     scaleX = s
     scaleY = s
+}
+
+/** It fades where it was when the camera is let go. */
+@Composable
+private fun EyeLight(eye: Eye?, density: Float) {
+    var last by remember { mutableStateOf(eye) }
+    if (eye != null && last != eye) last = eye
+    last?.let { LensGlow(eye != null, it, density) }
 }
 
 /** Something more is there: ColorOS sets the capsule in flat round brackets then. */
@@ -527,6 +574,7 @@ private fun Ahead(
     val body = bodies.of(card.key)
     if (body.open) return
     SideEffect { body.awake = false }
+    LaunchedEffect(card.largeIcon, card.icon) { listOfNotNull(card.largeIcon, card.icon).forEach { if (!it.isRecycled) it.prepareToDraw() } }
     Box(
         Modifier.layout { measurable, _ ->
             measurable.measure(Constraints())
@@ -535,7 +583,7 @@ private fun Ahead(
     ) {
         body.content(
             card,
-            CardStage(frame, actions, look.private, look.lyrics, false, {}, onDone = { world.close() }, onTouched = { world.engage() }),
+            CardStage(frame, actions, look.private, look.lyrics, false, {}, onDone = { world.close() }, onTouched = { world.engage() }, onOutput = { world.chooseOutput(it) }),
             measured
         )
     }
@@ -553,6 +601,8 @@ private const val ROOM_MS = 160L
 private fun MoreCards(
     cards: List<IslandNotification>,
     open: Boolean,
+    /** Height left below the first card, px. What does not fit in is left out, not cut off. */
+    left: Int,
     bodies: Bodies,
     blob: Blob,
     frame: IslandFrame,
@@ -583,11 +633,17 @@ private fun MoreCards(
         }
     }
     if (kept.isEmpty()) return
-    Column(
-        Modifier.placedAt(frame.cardLeft, 0f).graphicsLayer { translationY = blob.extent(frame).bottom }.onSizeChanged { onHeight(it.height) }
-    ) {
+    val heights = remember { mutableStateMapOf<String, Int>() }
+    val ends = kept.runningFold(0) { sum, card -> sum + (heights[card.key] ?: 0) }.drop(1)
+    val fitting = ends.takeWhile { it <= left }.lastOrNull() ?: 0
+    LaunchedEffect(fitting) { onHeight(fitting) }
+    Column(Modifier.placedAt(frame.cardLeft, 0f).graphicsLayer { translationY = blob.extent(frame).bottom }) {
         kept.forEachIndexed { i, card ->
-            key(card.key) { if (card.key in built) MoreCard(card, i, open && cards.isNotEmpty(), blob, frame, look, world, actions, slow) }
+            key(card.key) {
+                if (card.key in built) Box(Modifier.onSizeChanged { heights[card.key] = it.height }) {
+                    MoreCard(card, i, open && cards.isNotEmpty() && ends[i] <= left, blob, frame, look, world, actions, slow)
+                }
+            }
         }
     }
 }
@@ -632,7 +688,7 @@ private fun MoreCard(
         ) {
             CardFace(
                 card,
-                CardStage(frame, actions, look.private, false, false, {}, onDone = { world.close() }, onTouched = { world.engage() })
+                CardStage(frame, actions, look.private, false, false, {}, onDone = { world.close() }, onTouched = { world.engage() }, onOutput = { world.chooseOutput(it) })
             )
         }
     }
@@ -657,6 +713,7 @@ private fun Modifier.glassCard(card: IslandNotification, blob: Blob, frame: Isla
 
 private fun faceStage(face: Face): Stage = when (face) {
     Face.None -> Stage.Hidden
+    is Face.Dot -> Stage.Dot
     is Face.Capsule -> Stage.Capsule
     is Face.Card -> Stage.Card
     is Face.Unlock -> Stage.Unlock
@@ -666,7 +723,8 @@ private fun faceStage(face: Face): Stage = when (face) {
 private fun goalOf(scene: Scene, face: Face, frame: IslandFrame, size: IntSize?): Goal? {
     fun round(d: Float) = Goal(d, d, frame.centreY - d / 2f, d / 2f)
     return when (face) {
-        Face.None -> round(frame.hole.size * Blob.REST)
+        Face.None -> Goal(frame.restSize, frame.restSize, frame.restTop, frame.restSize / 2f)
+        is Face.Dot -> round(frame.hole.size)
         is Face.Unlock -> frame.scanTile().let { Goal(it.width, it.height, frame.capsuleTop, frame.scanRadius()) }
         is Face.Capsule -> size?.let {
             Goal(it.width.toFloat(), frame.capsuleHeight, frame.centreY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
@@ -679,6 +737,21 @@ private fun goalOf(scene: Scene, face: Face, frame: IslandFrame, size: IntSize?)
 private val Flow = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 private val Middle = CubicBezierEasing(0.33f, 0f, 0.67f, 1f)
 private val Return = CubicBezierEasing(0.6f, 0f, 0.1f, 1f)
+
+/** Out of the lens straight into a card: slow enough at the beginning to be seen, and it runs out softly. */
+private suspend fun Blob.unfold(goal: Goal, from: Float, stiffness: Float) = coroutineScope {
+    // What is still inside the lens is nothing to wait for
+    if (width.value < from) {
+        top.snapTo(top.value + (height.value - from) / 2f)
+        width.snapTo(from)
+        height.snapTo(from)
+    }
+    val spec = spring<Float>(1f, stiffness, 0.5f)
+    launch { width.animateTo(goal.width, spec) }
+    launch { height.animateTo(goal.height, spec) }
+    launch { top.animateTo(goal.top, spec) }
+    launch { radius.animateTo(goal.radius, spec) }
+}
 
 private suspend fun Blob.go(w: Float, h: Float, t: Float, r: Float, ms: Int, ease: Easing, easeTop: Easing = ease) = coroutineScope {
     launch { width.animateTo(w, tween(ms, easing = ease)) }
@@ -695,7 +768,7 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
     fun ms(base: Int) = speed.userDurationMs(base)
     val bar = frame.capsuleHeight
     val extra = 16f * frame.density
-    if (face != Face.None && seen.value < 1f) seen.snapTo(1f)
+    if (face != Face.None && frame.lens && seen.value < 1f) seen.snapTo(1f)
     if (tile && face !is Face.Unlock) {
         // Folds up like a shutter, only then does it run together or out to the sides
         tile = false
@@ -707,6 +780,8 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
     val from = was
     was = faceStage(face)
     coroutineScope {
+        // Without a lens to come out of and to go into it appears and fades
+        if (!frame.lens) launch { if (face == Face.None) seen.animateTo(0f, tween(ms(160), ms(300))) else seen.animateTo(1f, tween(ms(120))) }
         if (face !is Face.Card && clear.value > 0f) launch { clear.animateTo(0f, tween(ms(170), easing = LinearEasing)) }
         when (face) {
             is Face.Unlock -> if (!tile) {
@@ -719,6 +794,7 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
             }
             is Face.Card -> {
                 launch { clear.animateTo(1f, tween(ms(230), if (from == Stage.Card) 0 else ms(80), LinearEasing)) }
+                if (from == Stage.Hidden || from == Stage.Dot) return@coroutineScope unfold(goal, frame.hole.size, speed.stiffness(290f))
                 if (from != Stage.Card) go(
                     goal.width * 1.03f, goal.height * 1.03f, goal.top - goal.height * 0.015f, goal.radius, ms(300), Flow
                 )
@@ -729,7 +805,7 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
                     go(min(80f * frame.density, goal.width), goal.height, goal.top, goal.radius, ms(330), Middle, Return)
                     go(goal.width + extra * 0.7f, goal.height, goal.top, goal.radius, ms(220), Flow)
                     go(goal.width, goal.height, goal.top, goal.radius, ms(420), Flow)
-                } else if (from == Stage.Capsule) {
+                } else if (from == Stage.Capsule || from == Stage.Dot) {
                     go(goal.width, goal.height, goal.top, goal.radius, ms(320), Flow)
                 } else {
                     go(goal.width + extra, goal.height, goal.top, goal.radius, ms(300), Flow)
@@ -737,7 +813,8 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
                 }
             }
             else -> if (from == Stage.Card) go(goal.width, goal.height, goal.top, goal.radius, ms(340), Middle, Return)
-            else go(goal.width, goal.height, goal.top, goal.radius, ms(340), Flow)
+            // The status bar draws back slowly, and the island with it
+            else go(goal.width, goal.height, goal.top, goal.radius, ms(if (frame.lens) 340 else 440), Flow)
         }
     }
     // Only once it is inside the lens does it go out altogether
@@ -768,6 +845,9 @@ private fun FaceContent(
     val card = remember(shown) { Held() }.of(scene, shown)
     when (shown) {
         Face.None -> Unit
+        is Face.Dot -> scene.behind.firstOrNull()?.let {
+            DotFace(it, with(LocalDensity.current) { frame.hole.size.toDp() }, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
+        }
         is Face.Capsule -> if (card != null) {
             CapsuleFace(card, frame, look.private, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
         }
@@ -780,7 +860,7 @@ private fun FaceContent(
             }
             body.content(
                 card,
-                CardStage(frame, actions, look.private, look.lyrics, look.typing, onTyping, onDone = { world.close() }, onTouched = { world.engage() }),
+                CardStage(frame, actions, look.private, look.lyrics, look.typing, onTyping, onDone = { world.close() }, onTouched = { world.engage() }, onOutput = { world.chooseOutput(it) }),
                 Modifier.placedAt(frame.cardLeft, frame.cardTop).then(measured)
             )
         }
@@ -889,9 +969,17 @@ private fun Modifier.islandGestures(
         when (way) {
             Way.None -> if (!taken && !last.isConsumed && moved.getDistance() <= slop) when (stage) {
                 Stage.Card -> scene().card?.let(world::openApp)
-                Stage.Hidden, Stage.Capsule -> {
-                    if (scene().stage != Stage.Hidden || scene().waiting) world.buzz(HapticKind.Expand)
-                    world.tap()
+                Stage.Hidden, Stage.Dot, Stage.Capsule -> {
+                    val second = scene().others.firstOrNull()
+                    if (stage == Stage.Capsule && second != null && blob.bubble.value > 0.6f &&
+                        down.position.x > blob.extent(at).right + at.bubbleGap * 0.4f
+                    ) {
+                        world.buzz(HapticKind.Swipe)
+                        world.choose(second)
+                    } else {
+                        if (scene().stage != Stage.Hidden || scene().waiting) world.buzz(HapticKind.Expand)
+                        world.tap()
+                    }
                 }
                 Stage.Unlock -> Unit
             }
@@ -918,6 +1006,6 @@ private fun Modifier.islandGestures(
 private fun wayOf(stage: Stage, moved: Offset): Way = when {
     stage == Stage.Unlock -> Way.None
     abs(moved.x) > abs(moved.y) * 1.1f -> Way.Side
-    moved.y < 0f -> if (stage == Stage.Hidden) Way.None else Way.Up
+    moved.y < 0f -> if (stage == Stage.Hidden || stage == Stage.Dot) Way.None else Way.Up
     else -> if (stage == Stage.Card) Way.None else Way.Down
 }

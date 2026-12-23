@@ -26,12 +26,15 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.Surface
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import com.victhorcaius.colorisland.data.ColorIslandCommand
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
@@ -39,6 +42,7 @@ import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.island.BrainRules
 import com.victhorcaius.colorisland.island.CardActions
 import com.victhorcaius.colorisland.island.Extent
+import com.victhorcaius.colorisland.island.Eye
 import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.island.IslandBrain
 import com.victhorcaius.colorisland.island.IslandFilter
@@ -60,20 +64,28 @@ import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.HapticStrength
 import com.victhorcaius.colorisland.util.IslandHaptics
 import com.victhorcaius.colorisland.util.ModuleLink
+import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.ShadeDetector
-import com.victhorcaius.colorisland.util.SilentActionGuard
 import com.victhorcaius.colorisland.util.SideThread
+import com.victhorcaius.colorisland.util.SilentActionGuard
+import com.victhorcaius.colorisland.util.Smoothness
 import com.victhorcaius.colorisland.util.SystemAnimScale
 import com.victhorcaius.colorisland.util.TorchWatch
 import com.victhorcaius.colorisland.util.UnlockScan
+import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runCatchingLogged
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -83,10 +95,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.max
 
 /**
  * Keeps the island on the screen. It watches the phone (screen, lock, shade, the app in front) and hands what it sees to
@@ -124,6 +132,16 @@ class ColorIslandOverlayService : AccessibilityService() {
     private val typing = MutableStateFlow(false)
     private val origin = MutableStateFlow(0 to 0)
 
+    /** The status bar according to the window list, asked only while the module does not tell. */
+    private val listedBar = MutableStateFlow(false)
+
+    /** The user is at it: a card is open or a finger is on the island. */
+    private val engaged = MutableStateFlow(false)
+    private var finger = false
+
+    /** Some app uses the front camera. */
+    private val camera = MutableStateFlow(false)
+
     /** Counts up when the screen itself changed: another resolution, another density. */
     private val screenChange = MutableStateFlow(0)
     private lateinit var frame: StateFlow<IslandFrame>
@@ -142,7 +160,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             settings = repository.settings.stateIn(scope, SharingStarted.Eagerly, ColorIslandSettings.Default)
             brain = IslandBrain(scope)
             music = MusicFeed(this, notificationRepository) { settings.value }
-            frame = combine(settings, HoleFinder.place, origin, screenChange) { s, place, at, _ -> frameFor(s, place, at) }
+            frame = combine(settings, HoleFinder.place, origin, turned, screenChange) { s, place, at, _, _ -> frameFor(s, place, at) }
                 .distinctUntilChanged()
                 .stateIn(scope, SharingStarted.Eagerly, frameFor(ColorIslandSettings.Default, HoleFinder.place.value, 0 to 0))
             window = IslandWindow(
@@ -165,13 +183,45 @@ class ColorIslandOverlayService : AccessibilityService() {
     private fun frameFor(s: ColorIslandSettings, place: String?, at: Pair<Int, Int>): IslandFrame {
         val metrics = resources.displayMetrics
         val found = HoleFinder.find(this, place)
-        val width = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+        val screen = screenSize()
+        val upright = minOf(screen.width(), screen.height()).toFloat()
+        if (turned.value) {
+            val f = IslandFrame.sideways(screen.width().toFloat(), metrics.density, statusBarHeight(), s.islandSize, upright)
+            return f.copy(hole = f.hole.copy(centreX = f.hole.centreX - at.first, centreY = f.hole.centreY - at.second))
+        }
         val hole = found.hole.copy(centreX = found.hole.centreX - at.first, centreY = found.hole.centreY - at.second)
-        return IslandFrame.of(width, metrics.density, hole, s.islandX, s.islandY, s.islandSize, statusBarHeight() - at.second)
+        return IslandFrame.of(upright, metrics.density, hole, s.islandX, s.islandY, s.islandSize, statusBarHeight() - at.second)
+    }
+
+    /** The whole screen as it is held now, px. */
+    private fun screenSize(): Rect {
+        val all = quietly { getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds }
+        val metrics = resources.displayMetrics
+        return all?.takeIf { !it.isEmpty } ?: Rect(0, 0, metrics.widthPixels, metrics.heightPixels)
+    }
+
+    /** The lens on the screen as it is held now. */
+    private fun eye(f: IslandFrame): Eye {
+        if (f.lens) return Eye(f.centreX, f.centreY, f.hole.size)
+        val hole = HoleFinder.find(this, HoleFinder.place.value).hole
+        val screen = screenSize()
+        val (x, y) = origin.value
+        val at = when (display?.rotation) {
+            Surface.ROTATION_90 -> hole.centreY to screen.height() - hole.centreX
+            Surface.ROTATION_270 -> screen.width() - hole.centreY to hole.centreX
+            else -> hole.centreX to hole.centreY
+        }
+        return Eye(at.first - x, at.second - y, hole.size)
     }
 
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
     private fun statusBarHeight(): Float {
+        // As high as it is on the screen as it is held now, whether or not it is there at the moment
+        val now = quietly {
+            getSystemService(WindowManager::class.java).currentWindowMetrics.windowInsets
+                .getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+        } ?: 0
+        if (now > 0) return now.toFloat()
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
         return if (id > 0) resources.getDimensionPixelSize(id).toFloat() else 0f
     }
@@ -189,21 +239,27 @@ class ColorIslandOverlayService : AccessibilityService() {
             notificationRepository.settleAutoExpand(key)
         }
 
-        collect("Rules", settings) { s ->
-            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong())
+        collect("Rules", combine(settings, turned) { s, _ -> s }) { s ->
+            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value)
             UnlockScan.enabled = s.enabled && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
             AppLogRecorder.applySetting(applicationContext, s.recordLogs)
         }
 
-        val outOfTheWay = combine(shadeOpen, turned, fullscreen, locked, settings) { shade, side, full, lock, s ->
+        // On its side the island goes with the status bar: it is there when the bar is, or while somebody is using it
+        val noBar = combine(turned, ModuleLink.bar, listedBar, engaged) { side, told, listed, used -> side && !(told ?: listed) && !used }
+        val outOfTheWay = combine(shadeOpen, noBar, fullscreen, locked, settings) { shade, side, full, lock, s ->
             shade || side || (full && s.hideInFullscreen && !lock) || (lock && !s.showOnLockScreen)
-        }.distinctUntilChanged()
+        }.combine(glowing) { out, eye -> out || eye }.distinctUntilChanged()
         collect("Cover", combine(outOfTheWay, settings.map { it.enabled }.distinctUntilChanged(), awake) { out, on, lit -> Triple(out, on, lit) }) { (out, on, lit) ->
             brain.cover(out || !lit)
             if (out || !lit) setTyping(false)
             // While the island is out of the way ColorOS pops notifications up itself again
             ModuleLink.setIslandOnScreen(visible = on && !out, live = on && !out)
         }
+        collect("Bar", combine(turned, awake, ModuleLink.bar) { side, lit, told -> side && lit && told == null }.distinctUntilChanged()) {
+            barWatch.watch(it)
+        }
+        collect("Hold", combine(turned, engaged) { side, used -> side && used }.distinctUntilChanged()) { ModuleLink.holdBar(it) }
 
         collect("Unlock", combine(UnlockScan.state, awake) { state, lit -> state to lit }) { (state, lit) ->
             when {
@@ -217,18 +273,53 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
     }
 
+    /**
+     * The app has just been translated for this phone, but a running process keeps the slow code. The system starts this one
+     * again by itself, with the module's help on ColorOS; until nobody would notice it goes on as it is.
+     */
+    private fun renewWhenIdle() {
+        val stage = brain.scene.value.stage
+        val busy = engaged.value || Smoothness.screenOpen || glowing.value || stage == Stage.Card || stage == Stage.Unlock
+        if (!busy && ModuleLink.status.value.server) {
+            AppLogRecorder.i(TAG, "starting again with translated code")
+            Process.killProcess(Process.myPid())
+        } else handler.postDelayed(::renewWhenIdle, IDLE_MS)
+    }
+
+    /** The front camera is in use. Not for the look for a face at the lock screen, which is over once the phone is open. */
+    private val glowing = MutableStateFlow(false)
+    private var farLight = false
+    private val glow = Runnable { glowing.value = camera.value && !locked.value && awake.value && settings.value.enabled }
+
+    private fun cameraChanged() {
+        handler.removeCallbacks(glow)
+        if (camera.value && !locked.value && awake.value) handler.postDelayed(glow, CAMERA_MS) else glow.run()
+    }
+
     // ---- the window
 
     private fun startWindow() {
         collect("Sizes", frame) { f ->
             window.smallHeight = ceil(f.centreY + f.capsuleHeight / 2f + 28f * f.density).toInt()
-            window.tallHeight = max(resources.displayMetrics.heightPixels * 0.72f, 520f * f.density).toInt()
+            val high = screenSize().height()
+            window.tallHeight = if (f.lens) max(high * 0.72f, 520f * f.density).toInt() else high
             touchFor(brain.scene.value, null)
         }
         collect("Scenes", brain.scene) { scene ->
             if (scene.stage == Stage.Card || scene.stage == Stage.Unlock) window.tall(true)
             if (scene.stage != Stage.Card) setTyping(false)
-            if (scene.stage == Stage.Hidden || scene.stage == Stage.Unlock) touchFor(scene, null)
+            engaged.value = finger || scene.stage == Stage.Card
+            if (scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Unlock) touchFor(scene, null)
+        }
+        collect("Camera", combine(camera, locked, awake) { _, _, _ -> }) { cameraChanged() }
+        collect("Glow", combine(glowing, turned) { on, side -> on && side }.distinctUntilChanged()) { far ->
+            if (!far) return@collect
+            // The lens is at the side of the screen then, far below the island
+            farLight = true
+            window.tall(true)
+            delay(GLOW_MS)
+            farLight = false
+            small.run()
         }
         val enabled = settings.map { it.enabled }.distinctUntilChanged()
         collect("Session", enabled) { on ->
@@ -239,9 +330,17 @@ class ColorIslandOverlayService : AccessibilityService() {
                 HoleFinder.ask(this)
             } else music.stop()
         }
+        collect("Translate", RootShell.report.map { it.state == RootShell.State.Ready }.distinctUntilChanged()) { root ->
+            if (!root) return@collect
+            delay(TRANSLATE_MS)
+            if (Smoothness.translate(this)) renewWhenIdle()
+        }
         // Taken away altogether while the phone sleeps: a window without frames would leave its last picture on the screen
         collect("Window", combine(enabled, awake) { on, lit -> on && lit }.distinctUntilChanged()) { on ->
-            if (on) window.show { Island() } else {
+            if (on) {
+                window.show { Island() }
+                handler.postDelayed({ Smoothness.raiseThreads() }, THREADS_MS)
+            } else {
                 window.hide()
                 ModuleLink.setCover(null)
             }
@@ -256,16 +355,20 @@ class ColorIslandOverlayService : AccessibilityService() {
         val on by awake.collectAsState()
         val lock by locked.collectAsState()
         val writes by typing.collectAsState()
+        val glows by glowing.collectAsState()
         IslandView(
             scene, place,
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
+                bubble = now.secondBubble, spin = now.spinCover,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             ),
             world, actions,
             onTyping = ::setTyping,
             onGoal = ::touchFor,
             onExtent = ::tellCover,
+            onMoving = { window.moving(it || finger) },
+            eye = if (glows) remember(place) { eye(place) } else null,
             onRest = { stage ->
                 handler.removeCallbacks(small)
                 if (stage != Stage.Card && stage != Stage.Unlock) handler.postDelayed(small, REST_MS)
@@ -286,6 +389,10 @@ class ColorIslandOverlayService : AccessibilityService() {
                     ceil(goal.right + side).toInt(), ceil(goal.bottom + if (scene.stage == Stage.Capsule) 7f * d else 2f * d).toInt()
                 )
             }
+            Stage.Dot -> Rect(
+                floor(f.centreX - f.hole.size / 2f - 22f * d).toInt(), 0,
+                ceil(f.centreX + f.hole.size / 2f + 22f * d).toInt(), ceil(f.hole.bottom + 9f * d).toInt()
+            )
             Stage.Hidden -> if (!scene.waiting) Rect() else Rect(
                 floor(f.centreX - f.hole.size / 2f - 30f * d).toInt(), 0,
                 ceil(f.centreX + f.hole.size / 2f + 30f * d).toInt(), ceil(f.hole.bottom + 9f * d).toInt()
@@ -311,16 +418,20 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private val small = Runnable {
         val stage = brain.scene.value.stage
-        if (stage != Stage.Card && stage != Stage.Unlock) window.tall(false)
+        if (stage != Stage.Card && stage != Stage.Unlock && !farLight) window.tall(false)
     }
 
     private val world = object : IslandWorld {
         override fun tap() = brain.tap()
+        override fun choose(card: IslandNotification) = brain.choose(card.key)
         override fun close() = brain.close()
         override fun hide() = brain.hide()
         override fun swipe(way: Int) = brain.swipe(way)
         override fun hold(on: Boolean) {
+            finger = on
+            engaged.value = on || brain.scene.value.stage == Stage.Card
             brain.hold(on)
+            if (on) window.moving(true)
             handler.removeCallbacks(small)
             // Room for a card already while the finger is down, so that the opening need not wait for the window
             if (on) window.tall(true) else handler.postDelayed(small, SMALL_AGAIN_MS)
@@ -336,6 +447,12 @@ class ColorIslandOverlayService : AccessibilityService() {
             // The card is on its way before the system even hears of it, and in one movement when nothing of it will stay
             if (IslandFilter.goesWithItsApp(card)) brain.leave(card.key) else brain.close()
             scope.launch(Dispatchers.IO) { actions.openApp(card) }
+        }
+
+        override fun chooseOutput(card: IslandNotification) {
+            brain.stepAside()
+            // The sheet and the island would otherwise both start to move in the same moment
+            handler.postDelayed({ scope.launch(Dispatchers.IO) { actions.chooseOutput(card) } }, SHEET_MS)
         }
 
         override fun buzz(kind: HapticKind) =
@@ -377,6 +494,8 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
     }
 
+    private val barWatch by lazy { BarWatch(this, getSystemService(WindowManager::class.java), handler) { listedBar.value = it } }
+    private val cameras by lazy { CameraWatch(this, handler) { camera.value = it } }
     private var systemEvents: SystemEventReceiver? = null
     private var monitors: OverlayEventMonitors? = null
     private var torch: TorchWatch? = null
@@ -384,6 +503,7 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private fun listenToPhone() {
         screen.start()
+        cameras.start()
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
@@ -490,6 +610,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             val from = event.packageName?.toString()
             lookAtScreen()
             detector?.refresh()
+            barWatch.refresh()
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && from != null && from != packageName) {
                 frontApp.opened(from)
                 if (SilentActionGuard.consume(from)) {
@@ -559,6 +680,8 @@ class ColorIslandOverlayService : AccessibilityService() {
         ModuleLink.setIslandOnScreen(visible = false, live = false)
         scope.cancel()
         screen.stop()
+        cameras.stop()
+        barWatch.stop()
         runCatchingLogged(TAG, "Receivers not removed") { unregisterReceiver(screenReceiver) }
         systemEvents?.let { receiver ->
             runCatchingLogged(TAG, "Receivers not removed") {
@@ -580,6 +703,22 @@ class ColorIslandOverlayService : AccessibilityService() {
     companion object {
         private const val TAG = "ColorIslandOverlay"
         private const val LOOK_GAP_MS = 120L
+
+        /** Not in the rush after a start. */
+        private const val TRANSLATE_MS = 6_000L
+        private const val IDLE_MS = 15_000L
+
+        /** The scan for a face ends about when the lock screen goes; a camera that is used stays longer. */
+        private const val CAMERA_MS = 450L
+
+        /** The light round the lens is over after this. */
+        private const val GLOW_MS = 3_600L
+
+        /** The island is nearly behind the lens by then. */
+        private const val SHEET_MS = 190L
+
+        /** The thread that draws exists only once something has been drawn. */
+        private const val THREADS_MS = 1_500L
 
         /** Not right at the end of a movement: an app may just be opening. */
         private const val REST_MS = 600L

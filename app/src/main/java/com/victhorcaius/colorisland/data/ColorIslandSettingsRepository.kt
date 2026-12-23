@@ -52,6 +52,8 @@ internal object Keys {
     val DisabledPackages = stringSetPreferencesKey("disabled_notification_packages")
     val AutoOpen = booleanPreferencesKey("auto_expand_on_notification")
     val Lyrics = booleanPreferencesKey("show_music_lyrics")
+    val Bubble = booleanPreferencesKey("second_bubble")
+    val Spin = booleanPreferencesKey("spin_cover")
     val OnLockScreen = booleanPreferencesKey("show_on_lock_screen")
     val OnlyCallsOnLockScreen = booleanPreferencesKey("hide_all_on_lock_screen")
     val LockScreenPrivacy = stringPreferencesKey("lock_screen_privacy")
@@ -80,6 +82,8 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         disabledNotificationPackages = p[Keys.DisabledPackages] ?: d.disabledNotificationPackages,
         autoExpandOnNotification = p[Keys.AutoOpen] ?: d.autoExpandOnNotification,
         showMusicLyrics = p[Keys.Lyrics] ?: d.showMusicLyrics,
+        secondBubble = p[Keys.Bubble] ?: d.secondBubble,
+        spinCover = p[Keys.Spin] ?: d.spinCover,
         showOnLockScreen = p[Keys.OnLockScreen] ?: d.showOnLockScreen,
         hideAllOnLockScreen = p[Keys.OnlyCallsOnLockScreen] ?: d.hideAllOnLockScreen,
         lockScreenPrivacy = p[Keys.LockScreenPrivacy] ?: d.lockScreenPrivacy,
@@ -132,6 +136,8 @@ class ColorIslandSettingsRepository(private val context: Context) : SettingsSour
 
     suspend fun setAutoExpandOnNotification(value: Boolean) = put(Keys.AutoOpen, value)
     suspend fun setShowMusicLyrics(value: Boolean) = put(Keys.Lyrics, value)
+    suspend fun setSecondBubble(value: Boolean) = put(Keys.Bubble, value)
+    suspend fun setSpinCover(value: Boolean) = put(Keys.Spin, value)
     suspend fun setShowOnLockScreen(value: Boolean) = put(Keys.OnLockScreen, value)
     suspend fun setHideAllOnLockScreen(value: Boolean) = put(Keys.OnlyCallsOnLockScreen, value)
     suspend fun setLockScreenPrivacy(value: String) = put(Keys.LockScreenPrivacy, value)

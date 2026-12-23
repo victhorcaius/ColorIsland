@@ -204,4 +204,10 @@
     <string name="changelog">Changelog</string>
     <string name="changelog_version">Version %1$s</string>
     <string name="changelog_none">There is nothing to show yet.</string>
+    <string name="gesture_sideways">With the phone on its side: swipe down lightly from the top edge, the island comes with the status bar. Put away it is a small round picture, tap it to open</string>
+    <string name="shape_title">Shape</string>
+    <string name="bubble">Second bubble</string>
+    <string name="bubble_note">When two things go on, the second one comes loose as a round bubble beside the island. Tap the bubble to swap them.</string>
+    <string name="spin">Turning cover</string>
+    <string name="spin_note">The cover turns like a record while music plays.</string>
 </resources>

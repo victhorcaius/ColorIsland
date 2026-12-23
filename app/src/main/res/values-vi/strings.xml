@@ -204,4 +204,10 @@
     <string name="changelog">Nhật ký thay đổi</string>
     <string name="changelog_version">Phiên bản %1$s</string>
     <string name="changelog_none">Chưa có gì để hiện.</string>
+    <string name="gesture_sideways">Khi xoay ngang: vuốt nhẹ từ mép trên xuống, đảo hiện cùng thanh trạng thái. Đang ẩn thì là vòng tròn nhỏ có ảnh, chạm để mở</string>
+    <string name="shape_title">Hình dáng</string>
+    <string name="bubble">Bong bóng phụ</string>
+    <string name="bubble_note">Khi có hai việc cùng chạy, việc thứ hai tách ra thành bong bóng tròn bên cạnh. Chạm bong bóng để đổi chỗ.</string>
+    <string name="spin">Xoay ảnh nhạc</string>
+    <string name="spin_note">Ảnh bìa xoay như đĩa than khi nhạc đang phát.</string>
 </resources>

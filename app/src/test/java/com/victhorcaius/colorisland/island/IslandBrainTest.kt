@@ -237,6 +237,63 @@ class IslandBrainTest {
     }
 
     @Test
+    fun `on its side a dot is left of what was put away`() = brain(BrainRules(autoHide = false, dot = true)) { b ->
+        b.show(listOf(song, card("chat")))
+        val first = b.key
+        b.hide()
+        assertEquals(Stage.Dot, b.stage)
+        assertEquals("with the picture of what was there", first, b.scene.value.behind.first().key)
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals(Stage.Capsule, b.stage)
+        b.hide()
+        b.tap()
+        assertEquals(Stage.Card, b.stage)
+        b.close()
+        b.cover(true)
+        assertEquals("gone with the status bar", Stage.Hidden, b.stage)
+        b.cover(false)
+        b.hide()
+        b.rules = BrainRules(autoHide = false)
+        assertEquals("upright again there is a lens to go behind", Stage.Hidden, b.stage)
+        assertTrue(b.scene.value.waiting)
+    }
+
+    @Test
+    fun `it steps aside for a sheet of the system and comes back`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat")))
+        b.tap()
+        val open = b.key
+        b.stepAside()
+        assertEquals("in one movement", Stage.Hidden, b.stage)
+        assertFalse(b.scene.value.waiting)
+        assertEquals(Swiped.Nowhere, b.swipe(1))
+        pass(IslandBrain.ASIDE_MS + 1)
+        assertEquals(Stage.Capsule, b.stage)
+        assertEquals(open, b.key)
+    }
+
+    @Test
+    fun `the bubble holds what was shown before, and the two change places`() = brain(BrainRules(autoHide = false)) { b ->
+        fun bubble() = b.scene.value.others.firstOrNull()?.key
+        b.show(listOf(song))
+        assertNull(bubble())
+        b.show(listOf(song, card("timer", IslandMode.Timer)))
+        assertEquals("the new one takes the place", "timer", b.key)
+        assertEquals("song", bubble())
+        b.choose("song")
+        assertEquals("song", b.key)
+        assertEquals("timer", bubble())
+        b.show(listOf(song, card("timer", IslandMode.Timer), card("watch", IslandMode.Stopwatch)))
+        assertEquals("watch", b.key)
+        assertEquals("a third one waits", "song", bubble())
+        b.show(listOf(song, card("timer", IslandMode.Timer)))
+        assertEquals("what stood beside moves up", "song", b.key)
+        assertEquals("timer", bubble())
+        b.show(listOf(song))
+        assertNull(bubble())
+    }
+
+    @Test
     fun `hide and reveal`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat")))
         b.hide()

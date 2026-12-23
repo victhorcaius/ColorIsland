@@ -12,8 +12,8 @@ package com.victhorcaius.colorisland.island
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
@@ -46,10 +46,12 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -143,8 +145,36 @@ internal fun CapsuleFace(card: IslandNotification, frame: IslandFrame, private: 
     )
 }
 
+/** Whether covers turn like a record while they are heard. */
+internal val LocalSpin = compositionLocalOf { true }
+
+/** A cover is a soft square as in ColorOS, or a disc that turns while the music plays; everything else is round. */
 @Composable
-private fun LeftSign(card: IslandNotification, sign: Sign, size: Dp) {
+internal fun CapsulePicture(card: IslandNotification, picture: Bitmap, size: Dp, round: Boolean = false) {
+    val cover = card.mode == IslandMode.Music
+    if (!cover || !LocalSpin.current) return Picture(picture, size, if (cover && !round) iconShape(size) else CircleShape)
+    val seconds = rememberSeconds(card.mediaIsPlaying && LocalAwake.current)
+    Box(contentAlignment = Alignment.Center) {
+        Picture(picture, size, CircleShape, Modifier.graphicsLayer { rotationZ = seconds() * SPIN_DEGREES % 360f })
+        // The hole of a record, just enough to see that it is one
+        Box(Modifier.size(size * 0.17f).clip(CircleShape).background(Ink.Body))
+    }
+}
+
+private const val SPIN_DEGREES = 45f
+
+/** What is put away on a screen without a lens: a dot like the camera with the cover, the person or the app in it. */
+@Composable
+internal fun DotFace(card: IslandNotification, size: Dp, modifier: Modifier = Modifier) {
+    val inside = size - 4.dp
+    val picture = pictureOf(card) ?: card.icon
+    Box(modifier.size(size), Alignment.Center) {
+        if (picture != null) CapsulePicture(card, picture, inside, round = true) else signOf(card).let { Icon(it.icon, null, Modifier.size(inside * 0.72f), it.color) }
+    }
+}
+
+@Composable
+internal fun LeftSign(card: IslandNotification, sign: Sign, size: Dp) {
     val picture = pictureOf(card)
     when {
         card.mode == IslandMode.ScreenRecording || card.mode == IslandMode.AudioRecording ->
@@ -161,7 +191,7 @@ private fun LeftSign(card: IslandNotification, sign: Sign, size: Dp) {
                 Icon(sign.icon, null, Modifier.size(size * 0.62f), Color.White)
             }
         picture != null && card.mode == IslandMode.Navigation -> Picture(picture, size, iconShape(size))
-        picture != null -> Picture(picture, size, if (card.mode == IslandMode.Music) iconShape(size) else CircleShape)
+        picture != null -> CapsulePicture(card, picture, size)
         else -> Icon(sign.icon, null, Modifier.size(size * 0.94f), sign.color)
     }
 }

@@ -154,35 +154,55 @@ data class IslandFrame(
     /** 1 = as wide as ColorOS draws its own capsule. */
     val scale: Float = 1f,
     /** Height of the status bar, 0 when it is not known. */
-    val statusBar: Float = 0f
+    val statusBar: Float = 0f,
+    /** False on a screen that lies on its side: the camera is elsewhere then, and [hole] only the middle of the status bar. */
+    val lens: Boolean = true,
+    /** A card is never wider than on the upright screen. */
+    val cardRoom: Float = screenWidth
 ) {
     val centreX: Float get() = hole.centreX
     val centreY: Float get() = hole.centreY
 
     /** Always taller than the hole, so that the black runs around the whole lens. */
-    val capsuleHeight: Float = max(30f * density * scale, hole.size + 4f * density)
+    val capsuleHeight: Float = if (lens) max(30f * density * scale, hole.size + 4f * density) else hole.size
 
     /** Room the lens takes in the middle of the capsule. */
-    val lensGap: Float = hole.size + 8f * density
+    val lensGap: Float = if (lens) hole.size + 8f * density else 14f * density
 
     /** ColorOS gives its capsule three widths, the widest 167 dp: a changing figure inside does not make it twitch. */
-    val widths: List<Float> = listOf(104f, 136f, 167f).map { min(it * density * scale, screenWidth * 0.62f) }
+    val widths: List<Float> = (if (lens) listOf(104f, 136f, 167f) else listOf(76f, 104f, 136f, 167f)).map { min(it * density * scale, screenWidth * 0.62f) }
 
     /** Room on either side of the lens at the widest. */
-    val sideLimit: Float = (widths.last() - lensGap) / 2f
+    val sideLimit: Float = max((widths.last() - lensGap) / 2f, 0f)
 
     fun widthFor(needed: Float): Float = widths.firstOrNull { it >= needed } ?: widths.last()
 
+    /** On its side a screen is low: everything on a card is a little smaller, so that more of them fit in. */
+    val cardScale: Float get() = if (lens) 1f else 0.86f
+
     /** An open card hangs 8 dp below the status bar and 16 dp from either side, as in ColorOS. */
-    val cardWidth: Float = min(screenWidth - 2f * 16f * density, 440f * density)
+    val cardWidth: Float = min(min(screenWidth, cardRoom) - 2f * 16f * density, 440f * density) * cardScale
     val cardLeft: Float get() = (screenWidth - cardWidth) / 2f
     val cardTop: Float get() = max(statusBar + 8f * density, max(centreY + capsuleHeight / 2f, hole.bottom) + 5f * density)
-    val cardRadius: Float get() = 26f * density
+    val cardRadius: Float get() = 26f * density * cardScale
 
     /** Upper edge of the capsule, and of the tile an unlock opens. */
     val capsuleTop: Float get() = max(centreY - capsuleHeight / 2f, 3f * density)
 
     companion object {
+        /**
+         * The screen lies on its side: everything is around the middle of the status bar, [bar] high. The capsule is as high
+         * as fits in there, and so is the round picture it folds up into.
+         */
+        fun sideways(screenWidth: Float, density: Float, bar: Float, sizePercent: Int, upright: Float): IslandFrame {
+            val scale = sizePercent / 100f
+            val height = min(28f * density * scale, max(bar - 3f * density, 20f * density))
+            return IslandFrame(
+                screenWidth, density, Hole(screenWidth / 2f, max(bar / 2f, height / 2f + 1.5f * density), height), scale, bar,
+                lens = false, cardRoom = upright
+            )
+        }
+
         fun of(
             screenWidth: Float, density: Float, found: Hole, offsetXDp: Float, offsetYDp: Float, sizePercent: Int, statusBar: Float = 0f
         ) =

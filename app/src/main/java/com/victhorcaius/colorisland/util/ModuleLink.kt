@@ -76,6 +76,11 @@ object ModuleLink {
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
+    private val _bar = MutableStateFlow<Boolean?>(null)
+
+    /** Whether the status bar is on the screen, null while the module does not tell. */
+    val bar: StateFlow<Boolean?> = _bar
+
     private val island = MutableStateFlow(Island())
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var app: Context? = null
@@ -106,6 +111,10 @@ object ModuleLink {
                 if (getCallingUid() != Process.SYSTEM_UID) return true
                 server = data.readStrongBinder()
                 handler.post { _status.value = _status.value.copy(server = server != null) }
+                return true
+            }
+            if (code == LinkContract.TX_BAR) {
+                if (systemUiUid >= 0 && getCallingUid() == systemUiUid) _bar.value = data.readInt() != 0
                 return true
             }
             if (code == LinkContract.TX_UNLOCK) {
@@ -238,6 +247,15 @@ object ModuleLink {
     /** System UI takes a notification away for the app while the app's own listener cannot. */
     fun cancelNotification(key: String) = send(LinkContract.TX_CANCEL) { it.writeString(key) }
 
+    /** A status bar that was swiped in stays while the island is in use. */
+    fun holdBar(on: Boolean) {
+        if (heldBar == on) return
+        heldBar = on
+        send(LinkContract.TX_HOLD_BAR) { it.writeInt(if (on) 1 else 0) }
+    }
+
+    private var heldBar = false
+
     /** The app's own listener is not bound: system UI is to pass notifications on. */
     fun setRelayWanted(on: Boolean) {
         if (island.value.relay != on) island.value = island.value.copy(relay = on)
@@ -344,6 +362,8 @@ object ModuleLink {
     private fun lost() {
         if (link?.isBinderAlive == true) return
         link = null
+        heldBar = false
+        _bar.value = null
         _status.value = Status(server = server != null)
         side?.relayed(false)
         retryMs = RETRY_FIRST_MS

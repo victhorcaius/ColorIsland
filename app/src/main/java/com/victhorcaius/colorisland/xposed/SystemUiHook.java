@@ -75,6 +75,7 @@ final class SystemUiHook {
     private final StockIsland stockIsland;
     private final UnlockEvents unlockEvents;
     private final NotificationRelay relay;
+    private final BarEvents barEvents;
     private Context context;
     private IslandGuard guard;
     private int features;
@@ -103,6 +104,7 @@ final class SystemUiHook {
         this.stockIsland = new StockIsland(loader);
         this.unlockEvents = new UnlockEvents(loader, this::tellUnlock);
         this.relay = new NotificationRelay(loader);
+        this.barEvents = new BarEvents(loader, this::tellBar);
     }
 
     void install() {
@@ -130,6 +132,11 @@ final class SystemUiHook {
             if (relay.hook()) features |= LinkContract.FEATURE_RELAY;
         } catch (Throwable error) {
             IslandHook.log("notifications not hooked", error);
+        }
+        try {
+            if (barEvents.hook()) features |= LinkContract.FEATURE_BAR;
+        } catch (Throwable error) {
+            IslandHook.log("status bar not hooked", error);
         }
         XposedHelpers.findAndHookMethod(Instrumentation.class, "callApplicationOnCreate", Application.class,
                 new XC_MethodHook() {
@@ -210,6 +217,7 @@ final class SystemUiHook {
         popping = Collections.emptySet();
         relay.set(null, false);
         cover(0, 0);
+        barEvents.hold(false);
         stockIsland.setOff(context, false);
         guard.setOn(false);
         for (String flag : new String[] {LinkContract.GUARD, LinkContract.STOCK_OFF}) {
@@ -222,16 +230,24 @@ final class SystemUiHook {
         IslandHook.log("app uninstalled, everything put back");
     }
 
-    /** Any thread. Oneway, so the lock screen never waits for the island. */
     private void tellUnlock(int event) {
+        tell(LinkContract.TX_UNLOCK, event);
+    }
+
+    private void tellBar(boolean shown) {
+        tell(LinkContract.TX_BAR, shown ? 1 : 0);
+    }
+
+    /** Any thread. Oneway, so that neither the lock screen nor the status bar ever waits for the island. */
+    private void tell(int code, int value) {
         IBinder app = peer;
         if (app == null) return;
         Parcel data = Parcel.obtain();
         try {
-            data.writeInt(event);
-            app.transact(LinkContract.TX_UNLOCK, data, null, IBinder.FLAG_ONEWAY);
+            data.writeInt(value);
+            app.transact(code, data, null, IBinder.FLAG_ONEWAY);
         } catch (Throwable gone) {
-            IslandHook.log("unlock event not sent");
+            IslandHook.log("event " + code + " not sent");
         } finally {
             data.recycle();
         }
@@ -243,11 +259,13 @@ final class SystemUiHook {
         popping = Collections.emptySet();
         relay.set(null, false);
         cover(0, 0);
+        barEvents.hold(false);
         if (guard != null) guard.lost();
     }
 
-    private void setPeer(IBinder binder) {
-        if (binder == null || binder.equals(peer)) return;
+    /** True when it is a new one, which knows nothing yet. */
+    private boolean setPeer(IBinder binder) {
+        if (binder == null || binder.equals(peer)) return false;
         if (peer != null) {
             try {
                 peer.unlinkToDeath(peerGone, 0);
@@ -259,8 +277,10 @@ final class SystemUiHook {
             binder.linkToDeath(peerGone, 0);
             peer = binder;
             if (guard != null) guard.alive();
+            return true;
         } catch (RemoteException gone) {
             peerLost();
+            return false;
         }
     }
 
@@ -285,7 +305,7 @@ final class SystemUiHook {
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code != LinkContract.TX_COVER && code != LinkContract.TX_RULES && code != LinkContract.TX_RESTART_UI
-                    && code != LinkContract.TX_CANCEL) {
+                    && code != LinkContract.TX_CANCEL && code != LinkContract.TX_HOLD_BAR) {
                 return super.onTransact(code, data, reply, flags);
             }
             if (!isApp(Binder.getCallingUid())) return true;
@@ -297,6 +317,11 @@ final class SystemUiHook {
             if (code == LinkContract.TX_CANCEL) {
                 String key = data.readString();
                 main.post(() -> relay.cancel(key));
+                return true;
+            }
+            if (code == LinkContract.TX_HOLD_BAR) {
+                boolean on = data.readInt() != 0;
+                main.post(() -> barEvents.hold(on));
                 return true;
             }
             if (code == LinkContract.TX_COVER) {
@@ -312,7 +337,7 @@ final class SystemUiHook {
                 popping = set;
                 rules = newRules;
                 main.post(() -> {
-                    setPeer(app);
+                    if (setPeer(app) && (features & LinkContract.FEATURE_BAR) != 0) tellBar(barEvents.shown());
                     relay.set(app, (newRules & LinkContract.RULE_RELAY) != 0);
                     show(true);
                     if (guard != null) guard.setOn((newRules & LinkContract.RULE_KEEP_ALIVE) != 0);

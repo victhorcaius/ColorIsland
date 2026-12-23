@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -121,12 +123,22 @@ internal class CardStage(
     val onTyping: (Boolean) -> Unit,
     /** The card has done its part. */
     val onDone: () -> Unit,
-    val onTouched: () -> Unit
+    val onTouched: () -> Unit,
+    /** The list of speakers and headphones was asked for. */
+    val onOutput: (IslandNotification) -> Unit = {}
 )
 
 /** An open event, laid out as on a card of ColorOS. The glass under it is drawn by whoever shows it. */
 @Composable
 internal fun CardFace(card: IslandNotification, stage: CardStage, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density * stage.frame.cardScale, density.fontScale)) {
+        CardBody(card, stage, modifier)
+    }
+}
+
+@Composable
+private fun CardBody(card: IslandNotification, stage: CardStage, modifier: Modifier) {
     val width = with(LocalDensity.current) { stage.frame.cardWidth.toDp() }
     val music = card.mode == IslandMode.Music
     Column(
@@ -322,7 +334,7 @@ private fun MusicBody(card: IslandNotification, stage: CardStage) {
             Icon(if (card.mediaIsPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(33.dp), Color.White)
         }
         Slot { GlyphButton(Icons.Rounded.SkipNext, say("Bài sau", "Next"), 33.dp) { stage.onTouched(); stage.actions.next(card) } }
-        Slot { GlyphButton(OutputGlyph, say("Thiết bị phát", "Output"), 25.dp) { stage.actions.chooseOutput(card); stage.onDone() } }
+        Slot { GlyphButton(OutputGlyph, say("Thiết bị phát", "Output"), 25.dp) { stage.onOutput(card) } }
     }
 }
 

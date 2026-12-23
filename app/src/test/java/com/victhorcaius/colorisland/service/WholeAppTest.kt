@@ -9,6 +9,13 @@
 
 package com.victhorcaius.colorisland.service
 
+import com.victhorcaius.colorisland.data.INotificationRepository
+import org.robolectric.shadows.ShadowChoreographer
+import org.junit.Before
+import java.time.Duration
+import org.robolectric.RuntimeEnvironment
+import kotlinx.coroutines.flow.MutableStateFlow
+import com.victhorcaius.colorisland.util.ModuleLink
 import org.robolectric.Shadows.shadowOf
 import android.os.PowerManager
 import android.content.Intent
@@ -44,6 +51,13 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [35], application = ColorIslandApp::class, qualifiers = "vi-w411dp-h891dp-xxhdpi")
 class WholeAppTest {
     private val app get() = ApplicationProvider.getApplicationContext<ColorIslandApp>()
+
+    /** Frames come with the clock of the test. Left to itself a turned display hands them out without any time passing. */
+    @Before
+    fun frames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
 
     private val nowhere = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
 
@@ -113,10 +127,48 @@ class WholeAppTest {
             pass(800) { brain.scene.value.stage == Stage.Hidden }
             assertEquals("$event leaves", Stage.Hidden, brain.scene.value.stage)
         }
+        sideways(service.get(), brain, cards)
         runBlocking { settings.setEnabled(false) }
         pass(4_000) { island() == null }
         assertEquals("switched off, no window is left", null, island())
         service.destroy()
+    }
+
+    /** On its side the island comes and goes with the status bar. */
+    private fun sideways(service: ColorIslandOverlayService, brain: IslandBrain, cards: INotificationRepository) {
+        @Suppress("UNCHECKED_CAST")
+        val bar = ModuleLink::class.java.getDeclaredField("_bar").apply { isAccessible = true }.get(ModuleLink) as MutableStateFlow<Boolean?>
+        val stage = { brain.scene.value.stage }
+        DemoEvents.show(app, cards, IslandEvent.MUSIC, autoExpand = false, stays = true)
+        pass(1_500) { stage() == Stage.Capsule }
+        assertEquals("upright", Stage.Capsule, stage())
+        try {
+            bar.value = false
+            RuntimeEnvironment.setQualifiers("+land")
+            service.onConfigurationChanged(service.resources.configuration)
+            pass(800) { stage() == Stage.Hidden }
+            assertEquals("a game fills the screen", Stage.Hidden, stage())
+            bar.value = true
+            pass(800) { stage() == Stage.Capsule }
+            assertEquals("the bar was swiped in", Stage.Capsule, stage())
+            brain.hide()
+            assertEquals(Stage.Dot, stage())
+            brain.tap()
+            pass(600)
+            bar.value = false
+            pass(400)
+            assertEquals("somebody reads it", Stage.Card, stage())
+            brain.close()
+            pass(800) { stage() == Stage.Hidden }
+            assertEquals("and it leaves with the bar", Stage.Hidden, stage())
+        } finally {
+            bar.value = null
+            RuntimeEnvironment.setQualifiers("+port")
+        }
+        service.onConfigurationChanged(service.resources.configuration)
+        pass(1_000) { stage() == Stage.Capsule }
+        assertEquals("upright again", Stage.Capsule, stage())
+        DemoEvents.clearAll(cards, app)
     }
 
     @Test

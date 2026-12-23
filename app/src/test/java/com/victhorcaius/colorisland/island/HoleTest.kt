@@ -64,4 +64,16 @@ class HoleTest {
         assertEquals(632.5f, f.centreX, 0.01f)
         assertEquals(84f, f.centreY, 0.01f)
     }
+
+    @Test
+    fun `on its side the island sits in the middle of the status bar`() {
+        for (bar in listOf(72f, 90f, 120f)) for (percent in listOf(70, 100, 130)) {
+            val f = IslandFrame.sideways(2760f, 3f, bar, percent, 1256f)
+            assertEquals(1380f, f.centreX, 0f)
+            assertTrue("inside the bar", f.capsuleHeight <= bar && f.centreY - f.capsuleHeight / 2f >= 0f)
+            assertEquals("a card is a little smaller than upright", (1256f - 96f) * f.cardScale, f.cardWidth, 0.01f)
+            assertEquals("and in the middle", 1380f, f.cardLeft + f.cardWidth / 2f, 0.01f)
+            assertTrue("below the bar", f.cardTop >= bar)
+        }
+    }
 }

@@ -39,15 +39,18 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.CameraFront
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.SwipeDown
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Swipe
-import androidx.compose.material.icons.rounded.CameraFront
+import androidx.compose.material.icons.rounded.SwipeDown
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
@@ -81,17 +84,17 @@ import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.model.IslandEvent
+import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.HapticStrength
-import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.UnlockScan
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** With auto-hide on a sample leaves by itself; with it off it stays until its button is tapped again. */
 private const val DEMO_MS = 12_000L
@@ -159,6 +162,17 @@ internal fun IslandTab(
         }
     }
 
+    Group(stringResource(R.string.shape_title)) {
+        SwitchRow(
+            stringResource(R.string.bubble), settings.secondBubble, { on -> save { repository.setSecondBubble(on) } },
+            note = stringResource(R.string.bubble_note), icon = Icons.Rounded.BubbleChart
+        )
+        SwitchRow(
+            stringResource(R.string.spin), settings.spinCover, { on -> save { repository.setSpinCover(on) } },
+            note = stringResource(R.string.spin_note), icon = Icons.Rounded.Album
+        )
+    }
+
     Group(stringResource(R.string.motion_title)) {
         Choice(stringResource(R.string.motion_speed)) {
             ChoiceBar(
@@ -190,6 +204,7 @@ internal fun IslandTab(
         PlainRow(stringResource(R.string.gesture_show), icon = Icons.Rounded.CameraFront)
         PlainRow(stringResource(R.string.gesture_up), icon = Icons.Rounded.SwipeUp)
         PlainRow(stringResource(R.string.gesture_shade), icon = Icons.Rounded.SwipeDown)
+        PlainRow(stringResource(R.string.gesture_sideways), icon = Icons.Rounded.ScreenRotation)
     }
 }
 

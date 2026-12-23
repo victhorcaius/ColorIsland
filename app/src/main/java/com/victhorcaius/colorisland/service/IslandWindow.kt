@@ -112,6 +112,17 @@ internal class IslandWindow(
         apply()
     }
 
+    /**
+     * Something is about to move. A window that has been still is drawn with fewer frames at first, which is just when the
+     * island opens; so it asks for all of them, and only then.
+     */
+    fun moving(on: Boolean) {
+        val host = view ?: return
+        val rate = if (on) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+        host.requestedFrameRate = rate
+        for (i in 0 until host.childCount) host.getChildAt(i).requestedFrameRate = rate
+    }
+
     fun typing(on: Boolean) {
         if (typingNow == on) return
         typingNow = on
