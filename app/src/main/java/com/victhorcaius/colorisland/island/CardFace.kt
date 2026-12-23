@@ -111,6 +111,7 @@ import com.victhorcaius.colorisland.model.TransferState
 import com.victhorcaius.colorisland.model.VoipCallDetector
 import com.victhorcaius.colorisland.model.say
 import com.victhorcaius.colorisland.util.MusicLyricsRepository
+import kotlinx.coroutines.delay
 
 /** What a card needs besides the event itself. */
 internal class CardStage(
@@ -444,9 +445,15 @@ private fun Running(text: String) {
 /** The line being sung, when the song's words are known. */
 @Composable
 private fun songLine(card: IslandNotification, position: Long?): String? {
-    val lines by produceState(emptyList<LyricLine>(), card.title, card.text) {
+    val lines by produceState(emptyList<LyricLine>(), card.title, card.text, card.mediaDurationMs) {
+        // Not the words of the song before
+        value = emptyList()
         val query = MusicLyricsMatcher.resolveTrackQuery(card.title, card.text, durationMs = card.mediaDurationMs)
-        value = MusicLyricsRepository.getSyncedLyrics(query, networkAllowed = true).orEmpty()
+        for (pause in longArrayOf(4_000L, 15_000L, 0L)) {
+            value = MusicLyricsRepository.getSyncedLyrics(query, networkAllowed = true).orEmpty()
+            if (value.isNotEmpty() || pause == 0L || MusicLyricsRepository.settled(query)) break
+            delay(pause)
+        }
     }
     if (position == null || lines.isEmpty()) return null
     return lines.getOrNull(LyricsSync.activeIndex(lines, position))?.text?.takeIf { it.isNotBlank() }

@@ -813,6 +813,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             progress = textPercent ?: barProgress,
             progressMax = if (textPercent != null) 100 else barProgressMax,
             mediaPositionMs = mediaInfo?.positionMs,
+            mediaPositionAt = mediaInfo?.positionAt ?: 0L,
+            mediaSpeed = mediaInfo?.speed ?: 1f,
             mediaDurationMs = mediaInfo?.durationMs,
             mediaIsPlaying = mediaInfo?.isPlaying == true,
             mediaToken = runCatchingLogged(TAG, "GetMediaToken failed") {

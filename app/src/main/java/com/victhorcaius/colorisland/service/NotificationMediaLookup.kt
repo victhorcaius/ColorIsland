@@ -26,6 +26,9 @@ private const val TAG = "ColorIslandNotificationListener"
 internal data class MediaInfo(
     val artwork: Bitmap?,
     val positionMs: Long?,
+    /** When it was there (elapsed time). */
+    val positionAt: Long,
+    val speed: Float,
     val durationMs: Long?,
     val isPlaying: Boolean,
     val title: String? = null,
@@ -88,6 +91,8 @@ internal class NotificationMediaLookup(
         return MediaInfo(
             artwork = artwork,
             positionMs = state?.estimatedPosition(),
+            positionAt = SystemClock.elapsedRealtime(),
+            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
             durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 },
             isPlaying = isPlayingLike(state?.state),
             title = title,

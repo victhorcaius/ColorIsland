@@ -36,6 +36,9 @@ data class IslandNotification(
     val quietArrival: Boolean = false,
 
     val mediaPositionMs: Long? = null,
+    /** When the song was at that place (elapsed time), 0 when that is not known; it goes on from there at [mediaSpeed]. */
+    val mediaPositionAt: Long = 0L,
+    val mediaSpeed: Float = 1f,
     val mediaDurationMs: Long? = null,
     val mediaIsPlaying: Boolean = false,
     val mediaToken: MediaSession.Token? = null,

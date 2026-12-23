@@ -135,7 +135,7 @@ class MusicFeed(
                 key = MediaSessionFallbackRules.sessionCardKey(song.packageName), packageName = song.packageName,
                 appName = labelOf(song.packageName), title = song.title.orEmpty(), text = song.artist.orEmpty(),
                 timeMillis = at, lastPostedMs = at, icon = icons.app(song.packageName), largeIcon = song.artwork,
-                mediaPositionMs = song.positionMs, mediaDurationMs = song.durationMs, mediaIsPlaying = song.isPlaying,
+                mediaPositionMs = song.positionMs, mediaPositionAt = song.positionAt, mediaSpeed = song.speed, mediaDurationMs = song.durationMs, mediaIsPlaying = song.isPlaying,
                 mediaToken = song.sessionToken, mode = IslandMode.Music, contentIntent = opener(song.packageName)
             ),
             autoExpand = false

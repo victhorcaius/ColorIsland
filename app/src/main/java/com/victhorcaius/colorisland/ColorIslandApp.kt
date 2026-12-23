@@ -11,11 +11,14 @@ import android.app.Application
 import android.os.Build
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.ListenerCare
+import com.victhorcaius.colorisland.service.OverlayCare
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.DoNotDisturbState
+import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.RootShell
+import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
 import com.victhorcaius.colorisland.util.quietly
 import dagger.hilt.android.HiltAndroidApp
 import java.lang.reflect.Method
@@ -23,6 +26,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 @HiltAndroidApp
@@ -44,11 +48,17 @@ class ColorIslandApp : Application() {
         bypassHiddenApis()
         ModuleLink.side = ListenerCare
         ModuleLink.start(this, settingsRepository, appScope)
+        OverlayCare.start(this) {
+            val settings = settingsRepository.settings.first()
+            // Whoever switched the service off in Android itself is only overruled when the app is to be kept running
+            settings.enabled && (settings.keepAlive || isOverlayAccessibilityServiceEnabled())
+        }
     }
 
     private fun installCrashLogger() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            quietly { LastCrash.keep(this, thread, error) }
             quietly { AppLogRecorder.recordCrash(thread, error) }
             previous?.uncaughtException(thread, error)
         }

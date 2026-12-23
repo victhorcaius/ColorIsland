@@ -54,6 +54,7 @@ import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.service.ListenerCare
+import com.victhorcaius.colorisland.service.OverlayCare
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppUpdates
 import com.victhorcaius.colorisland.util.DemoNotification
@@ -75,6 +76,7 @@ internal fun SystemTab(
     val scope = rememberCoroutineScope()
     val c = LocalAppColors.current
     val path by ListenerCare.path.collectAsState()
+    val running by OverlayCare.running.collectAsState()
     var copied by remember { mutableStateOf(false) }
     val settings = editor.now
 
@@ -113,6 +115,17 @@ internal fun SystemTab(
                 }
             ),
             path != ListenerCare.Path.None
+        )
+        State(
+            Icons.Rounded.Layers, R.string.state_island,
+            stringResource(
+                when {
+                    !settings.enabled -> R.string.state_island_off
+                    running -> R.string.state_island_on
+                    else -> R.string.state_island_lost
+                }
+            ),
+            running || !settings.enabled
         )
         LinkRow(stringResource(R.string.test_send), Icons.Rounded.Send, stringResource(R.string.test_send_note)) {
             // The real island is away as long as this screen is open

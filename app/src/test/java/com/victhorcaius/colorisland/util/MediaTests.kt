@@ -169,6 +169,18 @@ class MediaCardPatchTest {
     }
 
     @Test
+    fun `a song that goes on as expected is no news, a jump is`() {
+        val at = card(title = "Same", text = "By").copy(mediaPositionMs = 10_000L, mediaPositionAt = 100_000L, mediaDurationMs = 180_000L)
+        fun told(position: Long, time: Long, playing: Boolean = true) =
+            MediaSnapshot("com.player", "Same", "By", null, 180_000L, position, playing, positionAt = time)
+        assertEquals(at, MediaCardPatch.apply(at, told(40_100L, 130_000L)))
+        val jumped = MediaCardPatch.apply(at, told(90_000L, 130_000L))
+        assertEquals(90_000L, jumped.mediaPositionMs)
+        assertEquals(130_000L, jumped.mediaPositionAt)
+        assertEquals(130_000L, MediaCardPatch.apply(at, told(40_000L, 130_000L, playing = false)).mediaPositionAt)
+    }
+
+    @Test
     fun onlyPackageMusicTargeted() {
         val s = snap()
         assertTrue(MediaCardPatch.appliesTo(card(), s))

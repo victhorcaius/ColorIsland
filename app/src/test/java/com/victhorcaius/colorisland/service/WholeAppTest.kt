@@ -28,6 +28,7 @@ import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.util.AppScreen
 import com.victhorcaius.colorisland.util.DemoEvents
+import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.ModuleLink
 import java.time.Duration
@@ -204,6 +205,43 @@ class WholeAppTest {
         pass(1_000) { stage() == Stage.Capsule }
         assertEquals("upright again", Stage.Capsule, stage())
         DemoEvents.clearAll(cards, app)
+    }
+
+    /** The button in the app: leaves its screen and sends a message, which comes in through the listener and opens by itself. */
+    @Test
+    fun `a test message opens on the island after the app's screen has gone`() {
+        val settings = ColorIslandRepositories.settingsRepository(app)
+        val cards = ColorIslandRepositories.notificationRepository(app)
+        val notices = app.getSystemService(NotificationManager::class.java)
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        runBlocking { settings.change { it.copy(enabled = true, idleTimeoutNever = true, autoExpandOnNotification = true) } }
+        val service = Robolectric.buildService(ColorIslandOverlayService::class.java).create()
+        val listener = Robolectric.buildService(ColorIslandNotificationListenerService::class.java).create()
+        pass(4_000) { island() != null }
+        val brain = ColorIslandOverlayService::class.java.getDeclaredField("brain").apply { isAccessible = true }
+            .get(service.get()) as IslandBrain
+        AppScreen.set(true)
+        pass(600)
+        AppScreen.set(false)
+        repeat(3) { round ->
+            assertTrue(DemoNotification.post(app))
+            val sbn = notices.activeNotifications.first { DemoNotification.isDemo(it) }
+            listener.get().onNotificationPosted(sbn)
+            pass(3_000) { brain.scene.value.stage == Stage.Card }
+            assertEquals("message $round opens", Stage.Card, brain.scene.value.stage)
+            assertEquals("the ones after the first are smaller", round > 0, brain.scene.value.brief)
+            pass(700)
+            assertTrue("it can be used", touchable())
+            brain.close()
+            pass(900) { brain.scene.value.stage == Stage.Capsule }
+            assertEquals("and stays small", Stage.Capsule, brain.scene.value.stage)
+            pass(3_000)
+        }
+        DemoEvents.clearAll(cards, app)
+        for (card in cards.notifications.value) cards.removeNotification(card.key)
+        pass(400)
+        listener.destroy()
+        service.destroy()
     }
 
     @Test

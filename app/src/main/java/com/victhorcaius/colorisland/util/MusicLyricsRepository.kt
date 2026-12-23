@@ -11,19 +11,20 @@ import android.util.LruCache
 import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.MusicLyricsMatcher
+import com.victhorcaius.colorisland.model.SongGuess
 import com.victhorcaius.colorisland.model.TrackLyricsQuery
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Fetches and caches time-synced LRC lyrics from LRCLIB for the active media track.
@@ -31,7 +32,7 @@ import kotlin.coroutines.coroutineContext
 object MusicLyricsRepository {
     private const val TAG = "MusicLyricsRepository"
     private const val BASE_URL = "https://lrclib.net/api"
-    private const val TIMEOUT_MS = 5_000
+    private const val TIMEOUT_MS = 8_000
     private const val CACHE_SIZE = 40
     private val USER_AGENT = "ColorIsland/${BuildConfig.VERSION_NAME}"
 
@@ -51,6 +52,9 @@ object MusicLyricsRepository {
         query ?: return null
         return synchronized(cacheLock) { cache.get(query.cacheKey) }?.lines
     }
+
+    /** Whether the answer for this song is known, also when there are no words to it. */
+    fun settled(query: TrackLyricsQuery?): Boolean = query == null || synchronized(cacheLock) { cache.get(query.cacheKey) } != null
 
     suspend fun getSyncedLyrics(query: TrackLyricsQuery?, networkAllowed: Boolean): List<LyricLine>? {
         if (query == null) return null
@@ -88,30 +92,36 @@ object MusicLyricsRepository {
     }
 
     private suspend fun fetchFromNetwork(query: TrackLyricsQuery): FetchOutcome {
-        coroutineContext.ensureActive()
-        val exactUrl = buildExactUrl(query)
-        val exact = httpGet(exactUrl)
-        if (exact is HttpResult.Success) {
-            val obj = quietly { JSONObject(exact.body) }
-            if (obj?.optBoolean("instrumental", false) == true) {
-                return FetchOutcome.DefinitiveMiss
+        var refused = false
+        // The name of a video is nobody's title as it stands
+        if (!SongGuess.isVideo(query.title)) {
+            coroutineContext.ensureActive()
+            val exact = httpGet(buildExactUrl(query))
+            if (exact is HttpResult.Success) {
+                val obj = quietly { JSONObject(exact.body) }
+                if (obj?.optBoolean("instrumental", false) == true) {
+                    return FetchOutcome.DefinitiveMiss
+                }
+                MusicLyricsMatcher.parseSingleResponse(exact.body)?.let { return FetchOutcome.Synced(it) }
+            } else if (exact is HttpResult.Error && exact.transient) {
+                return FetchOutcome.TransientError
             }
-            MusicLyricsMatcher.parseSingleResponse(exact.body)?.let { return FetchOutcome.Synced(it) }
-        } else if (exact is HttpResult.Error && exact.transient) {
-            return FetchOutcome.TransientError
-        }
 
-        coroutineContext.ensureActive()
-        val searchUrl = buildSearchUrl(query.cleanTitle, query.primaryArtist)
-        return when (val search = httpGet(searchUrl)) {
-            is HttpResult.Success -> {
-                val best = MusicLyricsMatcher.pickBestCandidate(search.body, query)
-                if (best != null) FetchOutcome.Synced(best) else FetchOutcome.DefinitiveMiss
-            }
-            is HttpResult.Error -> {
-                if (search.transient) FetchOutcome.TransientError else FetchOutcome.DefinitiveMiss
+            coroutineContext.ensureActive()
+            when (val search = httpGet(buildSearchUrl(query.cleanTitle, query.primaryArtist))) {
+                is HttpResult.Success -> MusicLyricsMatcher.pickBestCandidate(search.body, query)?.let { return FetchOutcome.Synced(it) }
+                is HttpResult.Error -> refused = search.transient
             }
         }
+        for (words in SongGuess.searches(query.title, query.artist)) {
+            coroutineContext.ensureActive()
+            when (val found = httpGet("$BASE_URL/search?q=${encode(words)}")) {
+                is HttpResult.Success ->
+                    SongGuess.pick(found.body, query.title, query.artist, query.durationSec)?.let { return FetchOutcome.Synced(it) }
+                is HttpResult.Error -> refused = refused || found.transient
+            }
+        }
+        return if (refused) FetchOutcome.TransientError else FetchOutcome.DefinitiveMiss
     }
 
     private fun buildExactUrl(query: TrackLyricsQuery): String {

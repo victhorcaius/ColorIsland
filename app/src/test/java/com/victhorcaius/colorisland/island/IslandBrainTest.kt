@@ -595,4 +595,61 @@ class IslandBrainTest {
         pass(1_010L)
         assertEquals(Stage.Hidden, b.stage)
     }
+
+    /** An exception in here would leave the phone without an island until it is started again. */
+    @Test
+    fun `whatever happens in whatever order, it goes on`() {
+        val modes = listOf(
+            IslandMode.Music, IslandMode.Timer, IslandMode.Notification, IslandMode.Notification, IslandMode.Flashlight, IslandMode.Battery,
+            IslandMode.Navigation, IslandMode.IncomingCall
+        )
+        for (seed in 1..600) brain(BrainRules(autoHide = seed % 2 == 0, bubbles = seed % 3, dot = seed % 5 == 0)) { b ->
+            val dice = java.util.Random(seed.toLong())
+            var list = emptyList<IslandNotification>()
+            val done = ArrayList<String>()
+            try {
+                repeat(120) { n ->
+                    val some = list.randomOrNull(kotlin.random.Random(dice.nextInt()))?.key ?: "none"
+                    when (val what = dice.nextInt(20)) {
+                        in 0..4 -> {
+                            val k = dice.nextInt(12)
+                            val new = card("c$k", modes[k % modes.size], app = "app${k % 7}", at = n.toLong()).let {
+                                if (it.mode == IslandMode.IncomingCall && dice.nextBoolean()) it.copy(actionIntents = ringing.actionIntents) else it
+                            }
+                            done += "post $new"
+                            list = IslandBrain.order(list.filterNot { it.key == new.key } + new)
+                            b.show(list)
+                            if (dice.nextBoolean()) b.open(new.key)
+                        }
+                        5, 6 -> { done += "end $some"; list = list.filterNot { it.key == some }; b.show(list) }
+                        7 -> { done += "end all"; list = emptyList(); b.show(list) }
+                        8, 9 -> { done += "swipe"; b.swipe(if (dice.nextBoolean()) 1 else -1) }
+                        10 -> { done += "tap"; b.tap() }
+                        11 -> { done += "choose $some"; b.choose(some) }
+                        12 -> { done += "turnTo $some"; b.turnTo(some) }
+                        13 -> { done += "cover"; b.cover(dice.nextBoolean()) }
+                        14 -> { done += "leave $some"; b.leave(some) }
+                        15 -> { done += "hide"; b.hide() }
+                        16 -> { done += "close"; b.close() }
+                        17 -> { done += "pass"; pass(dice.nextInt(9_000).toLong()) }
+                        18 -> {
+                            done += "rules"
+                            b.rules = b.rules.copy(bubbles = dice.nextInt(3), middle = MiddleKind.entries.shuffled(dice).take(dice.nextInt(6)))
+                        }
+                        else -> { done += "other $what"; if (dice.nextBoolean()) b.engage() else b.stepAside() }
+                    }
+                    // Uncovered, with something to show and not put away there is always something to see
+                    val scene = b.scene.value
+                    if (scene.stage == Stage.Capsule) assertTrue(list.any { it.key == scene.card?.key })
+                }
+                b.cover(false)
+                pass(5_000L)
+                b.show(emptyList())
+                b.show(listOf(song))
+                assertEquals("and shows what comes next", "song", b.key ?: b.scene.value.behind.firstOrNull()?.key)
+            } catch (e: Throwable) {
+                throw AssertionError("seed $seed after ${done.takeLast(8)}", e)
+            }
+        }
+    }
 }

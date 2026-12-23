@@ -38,6 +38,8 @@ final class IslandGuard {
     private static final long AFTER_BOOT_MS = 12_000L;
     private static final long REENABLE_GAP_MS = 700L;
     private static final long REENABLE_MIN_MS = 3_000L;
+    /** The app sees to it itself first. */
+    private static final long ALIVE_MS = 20_000L;
     /** Waits before each try at a service that is switched on but not running, the last one repeats. */
     private static final long[] RETRY_MS = {6_000L, 20_000L, 60_000L, 300_000L, 900_000L};
 
@@ -93,12 +95,12 @@ final class IslandGuard {
         }
     }
 
-    /** The app is connected: everything is well. */
+    /** The app's process is there. That may be its other half only, so whether the island is bound is looked at a little later. */
     void alive() {
         tries = 0;
         quietUntil = 0L;
-        handler.removeCallbacks(check);
         handler.removeCallbacks(recheck);
+        schedule(ALIVE_MS);
     }
 
     /** The app's process ended. */

@@ -186,15 +186,17 @@ internal fun rememberClock(card: IslandNotification): String? {
 internal fun rememberSongPosition(card: IslandNotification): Long? {
     val awake = LocalAwake.current
     val start = card.mediaPositionMs ?: return null
-    val since = remember(card.mediaPositionMs, card.mediaIsPlaying, card.title) { SystemClock.elapsedRealtime() }
-    var now by remember(since) { mutableLongStateOf(since) }
-    LaunchedEffect(since, awake) {
+    val met = remember(card.mediaPositionMs, card.mediaIsPlaying, card.title) { SystemClock.elapsedRealtime() }
+    // The card may be built long after the song was at that place
+    val since = if (card.mediaPositionAt > 0L) card.mediaPositionAt else met
+    var now by remember(since, met) { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(since, met, awake) {
         while (awake && card.mediaIsPlaying) {
             now = SystemClock.elapsedRealtime()
-            delay(500L)
+            delay(250L)
         }
     }
-    val at = start + if (card.mediaIsPlaying) now - since else 0L
+    val at = start + if (card.mediaIsPlaying) ((now - since).coerceAtLeast(0L) * card.mediaSpeed).toLong() else 0L
     return at.coerceIn(0L, card.mediaDurationMs ?: Long.MAX_VALUE)
 }
 

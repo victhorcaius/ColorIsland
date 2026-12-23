@@ -31,7 +31,10 @@ data class MediaSnapshot(
     val isPlaying: Boolean,
     /** Session this snapshot came from, null when unknown (cards are then matched by package only). */
     val sessionToken: MediaSession.Token? = null,
-    val isSessionInactive: Boolean = false
+    val isSessionInactive: Boolean = false,
+    /** When the song was at [positionMs] (elapsed time). */
+    val positionAt: Long = 0L,
+    val speed: Float = 1f
 )
 
 /** True while playing or only briefly between playing states (buffering, connecting, skipping). */
@@ -59,6 +62,7 @@ object MediaCardPatch {
     fun apply(old: IslandNotification, s: MediaSnapshot): IslandNotification {
         val newTitle = s.title?.takeIf { it.isNotBlank() }
         val trackChanged = newTitle != null && old.title.isNotBlank() && newTitle != old.title
+        val goesOn = !trackChanged && old.mediaIsPlaying == s.isPlaying && old.mediaSpeed == s.speed && asExpected(old, s)
         return old.copy(
             title = newTitle ?: old.title,
             // A new track with no artist known yet must not keep the previous artist
@@ -66,10 +70,22 @@ object MediaCardPatch {
             // The previous track's cover is wrong too; the notification brings the new one shortly
             largeIcon = s.artwork ?: if (trackChanged) null else old.largeIcon,
             mediaDurationMs = s.durationMs ?: if (trackChanged) null else old.mediaDurationMs,
-            mediaPositionMs = s.positionMs ?: old.mediaPositionMs,
+            // The same place told again is no news and wakes nobody
+            mediaPositionMs = if (goesOn) old.mediaPositionMs else s.positionMs ?: old.mediaPositionMs,
+            mediaPositionAt = if (goesOn || s.positionMs == null) old.mediaPositionAt else s.positionAt,
+            mediaSpeed = s.speed,
             mediaIsPlaying = s.isPlaying
         )
     }
+}
+
+/** Whether the song is where it would be anyway. */
+private fun asExpected(old: IslandNotification, s: MediaSnapshot): Boolean {
+    val from = old.mediaPositionMs ?: return false
+    val now = s.positionMs ?: return false
+    if (old.mediaPositionAt <= 0L || s.positionAt <= 0L) return false
+    val run = if (old.mediaIsPlaying) ((s.positionAt - old.mediaPositionAt) * old.mediaSpeed).toLong() else 0L
+    return kotlin.math.abs(from + run - now) < 400L
 }
 
 /** Rules for session-backed music cards when an OEM player registers a MediaSession without posting a notification. */
@@ -259,7 +275,9 @@ class MediaSessionWatcher(
             positionMs = st?.let { estimatedPositionMs(it) },
             isPlaying = isPlayingLike(stateCode),
             sessionToken = w.controller.sessionToken,
-            isSessionInactive = isInactive
+            isSessionInactive = isInactive,
+            positionAt = SystemClock.elapsedRealtime(),
+            speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f
         )
     }
 

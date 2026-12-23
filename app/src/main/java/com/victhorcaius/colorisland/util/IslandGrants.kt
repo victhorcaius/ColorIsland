@@ -112,6 +112,7 @@ object IslandGrants {
         "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION",
         "pm grant $pkg android.permission.ACCESS_FINE_LOCATION",
         "pm grant $pkg android.permission.RECEIVE_SENSITIVE_NOTIFICATIONS",
+        "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS",
         "settings put secure enabled_accessibility_services ${shellQuote(accessibilityServices)}",
         "settings put secure accessibility_enabled 1",
         "cmd notification allow_listener $listener",

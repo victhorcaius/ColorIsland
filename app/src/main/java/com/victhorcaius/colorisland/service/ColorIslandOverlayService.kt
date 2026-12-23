@@ -68,6 +68,7 @@ import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.HapticStrength
 import com.victhorcaius.colorisland.util.IslandHaptics
 import com.victhorcaius.colorisland.util.ModuleLink
+import com.victhorcaius.colorisland.util.RootAccess
 import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.ShadeDetector
 import com.victhorcaius.colorisland.util.SideThread
@@ -291,16 +292,20 @@ class ColorIslandOverlayService : AccessibilityService() {
     }
 
     /**
-     * The app has just been translated for this phone, but a running process keeps the slow code. The system starts this one
-     * again by itself, with the module's help on ColorOS; until nobody would notice it goes on as it is.
+     * The app has just been translated for this phone, but a running process keeps the slow code. It ends itself once the screen
+     * is off, when nobody sees the island go and come back ([OverlayCare]).
      */
-    private fun renewWhenIdle() {
-        val stage = brain.scene.value.stage
-        val busy = engaged.value || AppScreen.open.value || glowing.value || stage == Stage.Card || stage == Stage.Unlock
-        if (!busy && ModuleLink.status.value.server) {
-            AppLogRecorder.i(TAG, "starting again with translated code")
-            Process.killProcess(Process.myPid())
-        } else handler.postDelayed(::renewWhenIdle, IDLE_MS)
+    private var stale = false
+    private val renew = Runnable {
+        if (!stale || awake.value || AppScreen.open.value) return@Runnable
+        if (!ModuleLink.status.value.server && !RootAccess.hasPermission()) return@Runnable
+        AppLogRecorder.i(TAG, "starting again with translated code")
+        Process.killProcess(Process.myPid())
+    }
+
+    private fun renewSoon() {
+        handler.removeCallbacks(renew)
+        if (stale && !awake.value) handler.postDelayed(renew, RENEW_MS)
     }
 
     /** The front camera is in use. Not for the look for a face at the lock screen, which is over once the phone is open. */
@@ -351,17 +356,33 @@ class ColorIslandOverlayService : AccessibilityService() {
         collect("Translate", RootShell.report.map { it.state == RootShell.State.Ready }.distinctUntilChanged()) { root ->
             if (!root) return@collect
             delay(TRANSLATE_MS)
-            if (Smoothness.translate(this)) renewWhenIdle()
+            if (Smoothness.translate(this)) {
+                stale = true
+                renewSoon()
+            }
         }
         // Taken away altogether while the phone sleeps: a window without frames would leave its last picture on the screen
         collect("Window", combine(combine(settings, quiet, ::wanted), awake) { on, lit -> on && lit }.distinctUntilChanged()) { on ->
+            handler.removeCallbacks(putUp)
+            windowDue = on
             if (on) {
-                window.show { Island() }
+                putUp.run()
                 handler.postDelayed({ Smoothness.raiseThreads() }, THREADS_MS)
             } else {
                 window.hide()
                 tellCover(null)
             }
+        }
+    }
+
+    private var windowDue = false
+
+    /** Android takes the window only once it has finished binding the service, which can be a moment after the settings are read. */
+    private val putUp = object : Runnable {
+        override fun run() {
+            if (!windowDue || destroyed || window.shown) return
+            window.show { Island() }
+            if (!window.shown) handler.postDelayed(this, WINDOW_AGAIN_MS)
         }
     }
 
@@ -498,6 +519,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             shade.forget()
             locked.value = true
             owners.pause()
+            renewSoon()
         }
     }
 
@@ -651,20 +673,35 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     // ---- being there
 
+    /** For a bug report. */
+    private fun told(): String {
+        if (!ready) return "not ready"
+        val scene = brain.scene.value
+        val out = listOf(
+            "asleep" to !awake.value, "locked" to locked.value, "sideways" to turned.value, "fullscreen" to fullscreen.value,
+            "shade" to shadeOpen.value, "camera" to glowing.value, "app open" to AppScreen.open.value, "dnd" to quiet.value, "stale" to stale
+        ).filter { it.second }.joinToString { it.first }
+        return "${scene.stage}, ${notificationRepository.notifications.value.size} cards, window ${if (window.shown) "on" else "off"}, [$out]"
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
-        isSystemConnected = true
-        SystemServiceRecovery.resetAccessibilityRefreshAttempt()
+        OverlayCare.tell = ::told
+        OverlayCare.connected(true)
         ModuleLink.lookAgain()
         ListenerCare.look(this)
         AppLogRecorder.i(TAG, "overlay service bound (pid=${Process.myPid()})")
-        if (ready) lookAround()
+        if (ready) {
+            handler.removeCallbacks(putUp)
+            putUp.run()
+            lookAround()
+        }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
-        isSystemConnected = false
+        OverlayCare.connected(false)
         detector?.stop()
         AppLogRecorder.w(TAG, "overlay service unbound by the system")
         return true
@@ -674,7 +711,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         if (destroyed) return
         AppLogRecorder.w(TAG, "overlay service destroyed (pid=${Process.myPid()})")
         destroyed = true
-        isSystemConnected = false
+        OverlayCare.connected(false)
         SystemAnimScale.stop(this)
         handler.removeCallbacksAndMessages(null)
         detector?.stop()
@@ -704,8 +741,13 @@ class ColorIslandOverlayService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /** One value that goes wrong is left out; the ones after it still count. */
     private fun <T> collect(what: String, flow: Flow<T>, take: suspend (T) -> Unit) {
-        scope.launch { runSuspendCatchingLogged(TAG, "$what not followed any more") { flow.collect { take(it) } } }
+        scope.launch {
+            runSuspendCatchingLogged(TAG, "$what not followed any more") {
+                flow.collect { value -> runSuspendCatchingLogged(TAG, "$what: not taken") { take(value) } }
+            }
+        }
     }
 
     companion object {
@@ -714,7 +756,8 @@ class ColorIslandOverlayService : AccessibilityService() {
 
         /** Not in the rush after a start. */
         private const val TRANSLATE_MS = 6_000L
-        private const val IDLE_MS = 15_000L
+        private const val RENEW_MS = 2_500L
+        private const val WINDOW_AGAIN_MS = 500L
 
         /** The scan for a face ends about when the lock screen goes; a camera that is used stays longer. */
         private const val CAMERA_MS = 450L
@@ -736,9 +779,5 @@ class ColorIslandOverlayService : AccessibilityService() {
 
         private const val LOOK_AGAIN_MS = 450L
         private const val SILENT_BACK_MS = 250L
-
-        @Volatile
-        var isSystemConnected: Boolean = false
-            private set
     }
 }

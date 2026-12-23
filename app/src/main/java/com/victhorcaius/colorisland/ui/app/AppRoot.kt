@@ -62,14 +62,17 @@ import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.service.ListenerCare
+import com.victhorcaius.colorisland.service.OverlayCare
 import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
+import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.PhoneCheck
 import com.victhorcaius.colorisland.util.Restart
 import com.victhorcaius.colorisland.util.RestartHint
 import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.SetupMemory
+import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -229,6 +232,7 @@ internal fun statusText(context: Context, gate: Gate, settings: ColorIslandSetti
     appendLine("Module: ${gate.module}")
     appendLine("Missing: ${gate.missing.ifEmpty { listOf("-") }.joinToString()}")
     if (settings != null) appendLine("On: ${settings.enabled}, off events: ${settings.disabledEvents.joinToString()}")
+    appendLine("Island service: ${if (OverlayCare.running.value) "bound, ${quietly { OverlayCare.tell() }}" else "not bound"}")
     val found = HoleFinder.find(context, HoleFinder.place.value)
     appendLine("Notifications: ${ListenerCare.path.value}")
     appendLine("Hole: ${HoleFinder.place.value ?: "-"} -> ${found.hole} (${found.source}), density ${context.resources.displayMetrics.density}")
@@ -236,6 +240,7 @@ internal fun statusText(context: Context, gate: Gate, settings: ColorIslandSetti
         "Island: x ${settings.islandX}, y ${settings.islandY}, ${settings.islandSize}%, auto-hide ${if (settings.idleTimeoutNever) "off" else "${settings.idleTimeoutMs} ms"}"
     )
     append("Build ${context.packageName} ${Build.VERSION.SECURITY_PATCH}")
+    LastCrash.read(context)?.let { append("\nLast crash: $it") }
 }
 
 internal fun copyText(context: Context, text: String) {

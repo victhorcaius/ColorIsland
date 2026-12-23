@@ -268,4 +268,8 @@
     <string name="test_send">Send a test message</string>
     <string name="test_send_note">Goes to the home screen and sends a sample to the real island.</string>
     <string name="demo_hint_card">The buttons work. Swipe sideways for the next card, tap outside to close</string>
+    <string name="state_island">Island</string>
+    <string name="state_island_on">Running</string>
+    <string name="state_island_off">Switched off</string>
+    <string name="state_island_lost">Android let go of it. The app is bringing it back.</string>
 </resources>

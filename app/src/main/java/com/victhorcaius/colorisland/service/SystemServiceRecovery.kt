@@ -9,33 +9,19 @@ package com.victhorcaius.colorisland.service
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import com.victhorcaius.colorisland.util.AppLogRecorder
-import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
 import com.victhorcaius.colorisland.util.runCatchingLogged
-import java.util.concurrent.atomic.AtomicBoolean
 
 /** Reconnects system-managed services after Android clears the package's force-stopped state. */
 object SystemServiceRecovery {
-    private val accessibilityRefreshAttempted = AtomicBoolean(false)
-
-    fun resetAccessibilityRefreshAttempt() {
-        accessibilityRefreshAttempted.set(false)
-    }
-
     fun requestRecovery(context: Context) {
         try {
             val appContext = context.applicationContext
             requestNotificationListenerRebind(appContext)
 
-            if (!ColorIslandOverlayService.isSystemConnected &&
-                appContext.isOverlayAccessibilityServiceEnabled() &&
-                accessibilityRefreshAttempted.compareAndSet(false, true)
-            ) {
-                refreshAccessibilityComponent(appContext)
-            }
+            OverlayCare.look(asked = true)
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "System-service recovery failed", e)
         }
@@ -49,26 +35,6 @@ object SystemServiceRecovery {
         runCatchingLogged(TAG, "Notification-listener rebind failed") {
             NotificationListenerService.requestRebind(
                 ComponentName(context, ColorIslandNotificationListenerService::class.java)
-            )
-        }
-    }
-
-    private fun refreshAccessibilityComponent(context: Context) {
-        runCatchingLogged(TAG, "Accessibility component refresh failed") {
-            val component = ComponentName(context, ColorIslandOverlayService::class.java)
-            val packageManager = context.packageManager
-            val currentState = packageManager.getComponentEnabledSetting(component)
-            val refreshedState = when (currentState) {
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ->
-                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED ->
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                else -> return@runCatchingLogged
-            }
-            packageManager.setComponentEnabledSetting(
-                component,
-                refreshedState,
-                PackageManager.DONT_KILL_APP
             )
         }
     }
