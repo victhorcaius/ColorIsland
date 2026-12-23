@@ -51,7 +51,6 @@ class HoleTest {
         for (percent in listOf(70, 100, 130)) {
             val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, percent)
             assertTrue(f.capsuleHeight >= 78f + 2 * 4f)
-            assertTrue(f.dotSize > 78f)
             assertEquals("centred on the lens", 628f, f.centreX, 0f)
             assertTrue(f.widths.zipWithNext().all { (a, b) -> a < b })
         }

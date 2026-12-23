@@ -35,7 +35,8 @@ import java.util.function.Consumer
 
 /** A piece of the screen that shows what lies behind the window, blurred. */
 internal interface GlassPane {
-    fun draw(canvas: Canvas, e: Extent, strength: Float)
+    /** [strength] is how much it blurs, [seen] how much of it is there. */
+    fun draw(canvas: Canvas, e: Extent, strength: Float, seen: Float = 1f)
 }
 
 internal interface GlassMaker {
@@ -108,7 +109,7 @@ internal class WindowGlass(private val host: View) : GlassMaker {
         private var lastRadius = -1
         private var lastCorner = -1f
 
-        override fun draw(canvas: Canvas, e: Extent, strength: Float) {
+        override fun draw(canvas: Canvas, e: Extent, strength: Float, seen: Float) {
             if (!canvas.isHardwareAccelerated) return
             quietly {
                 val wanted = (blur * strength).toInt()
@@ -116,7 +117,7 @@ internal class WindowGlass(private val host: View) : GlassMaker {
                 if (e.radius != lastCorner) corner.invoke(drawable, e.radius)
                 lastRadius = wanted
                 lastCorner = e.radius
-                drawable.alpha = (255 * strength).toInt().coerceIn(0, 255)
+                drawable.alpha = (255 * strength * seen).toInt().coerceIn(0, 255)
                 drawable.setBounds(e.left.toInt(), e.top.toInt(), e.right.toInt(), e.bottom.toInt())
                 drawable.draw(canvas)
             }
@@ -145,25 +146,42 @@ private val BlurredBlack = listOf(0f to 1f, 0.30f to 1f, 0.48f to 0.95f, 0.66f t
 /** Nothing blurs what is behind, so it must not be seen well enough to disturb. */
 private val PlainBlack = listOf(0f to 1f, 0.40f to 1f, 0.70f to 0.965f, 1f to 0.90f)
 
+/** The colours of a card of one size. A card that keeps its size makes them once. */
+internal class GlassPaint(e: Extent, clear: Float, blurred: Boolean, tint: Color) {
+    val black = Brush.verticalGradient(
+        *(if (blurred) BlurredBlack else PlainBlack).map { (y, a) -> y to Color.Black.copy(alpha = 1f + (a - 1f) * clear) }.toTypedArray(),
+        startY = e.top, endY = e.bottom
+    )
+
+    /** The colour of the event rises from below. */
+    val colour = Brush.verticalGradient(
+        0.45f to Color.Transparent, 1f to tint.copy(alpha = 0.17f * clear), startY = e.top, endY = e.bottom
+    )
+    val rim = lerp(tint, Color.White, 0.72f).let { edge ->
+        Brush.verticalGradient(
+            0f to edge.copy(alpha = 0.07f * clear), 0.45f to edge.copy(alpha = 0.10f * clear), 0.8f to edge.copy(alpha = 0.22f * clear),
+            1f to edge.copy(alpha = 0.55f * clear), startY = e.top, endY = e.bottom
+        )
+    }
+}
+
 /**
  * The body of a card. [clear] 0 is the pure black of the capsule, 1 is the glass of an open card: black at the top, and
  * further down more and more of what lies behind, with a bright edge below.
  */
 internal fun DrawScope.glassBody(e: Extent, clear: Float, pane: GlassPane?, tint: Color, light: Light?) {
+    if (clear <= 0.001f) return drawRoundRect(Ink.Body, Offset(e.left, e.top), Size(e.width, e.height), CornerRadius(e.radius))
+    glassBody(e, clear, pane, GlassPaint(e, clear, pane != null, tint), light)
+}
+
+/** The system draws the blur outside of the canvas, where no layer fades it: it has to be told how much is [seen]. */
+internal fun DrawScope.glassBody(e: Extent, clear: Float, pane: GlassPane?, paint: GlassPaint, light: Light?, seen: Float = 1f) {
     val at = Offset(e.left, e.top)
     val size = Size(e.width, e.height)
     val corner = CornerRadius(e.radius)
-    if (clear <= 0.001f) return drawRoundRect(Ink.Body, at, size, corner)
-    if (pane != null) drawIntoCanvas { pane.draw(it.nativeCanvas, e, clear) }
-    val stops = (if (pane != null) BlurredBlack else PlainBlack)
-        .map { (y, a) -> y to Color.Black.copy(alpha = 1f + (a - 1f) * clear) }.toTypedArray()
-    drawRoundRect(Brush.verticalGradient(*stops, startY = e.top, endY = e.bottom), at, size, corner)
-    // The colour of the event rises from below
-    drawRoundRect(
-        Brush.verticalGradient(
-            0.45f to Color.Transparent, 1f to tint.copy(alpha = 0.17f * clear), startY = e.top, endY = e.bottom
-        ), at, size, corner
-    )
+    if (pane != null) drawIntoCanvas { pane.draw(it.nativeCanvas, e, clear, seen) }
+    drawRoundRect(paint.black, at, size, corner)
+    drawRoundRect(paint.colour, at, size, corner)
     if (light != null && light.strength > 0.01f) {
         val reach = 150.dp.toPx()
         drawRoundRect(
@@ -173,21 +191,15 @@ internal fun DrawScope.glassBody(e: Extent, clear: Float, pane: GlassPane?, tint
             ), at, size, corner, blendMode = BlendMode.Plus
         )
     }
-    rim(e, clear, tint, light)
+    rim(e, paint.rim, light)
 }
 
-private fun DrawScope.rim(e: Extent, clear: Float, tint: Color, light: Light?) {
+private fun DrawScope.rim(e: Extent, edge: Brush, light: Light?) {
     val w = 1.1.dp.toPx()
     val at = Offset(e.left + w / 2f, e.top + w / 2f)
     val size = Size(e.width - w, e.height - w)
     val corner = CornerRadius((e.radius - w / 2f).coerceAtLeast(0f))
-    val edge = lerp(tint, Color.White, 0.72f)
-    drawRoundRect(
-        Brush.verticalGradient(
-            0f to edge.copy(alpha = 0.07f * clear), 0.45f to edge.copy(alpha = 0.10f * clear), 0.8f to edge.copy(alpha = 0.22f * clear),
-            1f to edge.copy(alpha = 0.55f * clear), startY = e.top, endY = e.bottom
-        ), at, size, corner, style = Stroke(w)
-    )
+    drawRoundRect(edge, at, size, corner, style = Stroke(w))
     if (light == null || light.strength <= 0.01f) return
     drawRoundRect(
         Brush.radialGradient(

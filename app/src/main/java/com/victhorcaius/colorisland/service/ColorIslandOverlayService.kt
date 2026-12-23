@@ -12,6 +12,7 @@ package com.victhorcaius.colorisland.service
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -101,7 +102,6 @@ class ColorIslandOverlayService : AccessibilityService() {
     )
     private val handler = Handler(Looper.getMainLooper())
     private val owners = OverlayViewTreeOwners()
-    private val foreground = OverlayForeground(this) { destroyed }
     @Volatile private var destroyed = false
     private var ready = false
 
@@ -109,9 +109,11 @@ class ColorIslandOverlayService : AccessibilityService() {
     private lateinit var brain: IslandBrain
     private lateinit var window: IslandWindow
     private lateinit var music: MusicFeed
+    private val screen by lazy { ScreenWatch(this, handler, ::lookAtScreen) }
 
     // ---- what the phone is doing
 
+    /** Not on the always-on display, nor on the dark screen that waits for a finger. */
     private val awake = MutableStateFlow(true)
     private val locked = MutableStateFlow(false)
     private val turned = MutableStateFlow(false)
@@ -129,7 +131,10 @@ class ColorIslandOverlayService : AccessibilityService() {
         super.onCreate()
         destroyed = false
         SystemAnimScale.start(this)
-        runCatchingLogged(TAG, "Channel not created") { foreground.createChannel() }
+        runCatchingLogged(TAG, "Old channel not removed") {
+            // Up to 1.1 a notification said that the island runs. The system keeps the service without one.
+            getSystemService(NotificationManager::class.java).deleteNotificationChannel("color_island_overlay")
+        }
         runCatchingLogged(TAG, "Overlay could not start") {
             owners.resume()
             HoleFinder.restore(this)
@@ -145,7 +150,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                 onBack = { setTyping(false) },
                 onOrigin = { x, y -> origin.value = x to y }
             )
-            awake.value = getSystemService(PowerManager::class.java).isInteractive
+            awake.value = screen.inUse()
             locked.value = keyguardUp()
             turned.value = landscape(resources.configuration)
             listenToPhone()
@@ -184,7 +189,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
 
         collect("Rules", settings) { s ->
-            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), s.colorOsDot)
+            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong())
             UnlockScan.enabled = s.enabled && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
             AppLogRecorder.applySetting(applicationContext, s.recordLogs)
         }
@@ -192,16 +197,22 @@ class ColorIslandOverlayService : AccessibilityService() {
         val outOfTheWay = combine(shadeOpen, turned, fullscreen, locked, settings) { shade, side, full, lock, s ->
             shade || side || (full && s.hideInFullscreen && !lock) || (lock && !s.showOnLockScreen)
         }.distinctUntilChanged()
-        collect("Cover", combine(outOfTheWay, settings.map { it.enabled }.distinctUntilChanged()) { out, on -> out to on }) { (out, on) ->
-            brain.cover(out)
-            if (out) setTyping(false)
+        collect("Cover", combine(outOfTheWay, settings.map { it.enabled }.distinctUntilChanged(), awake) { out, on, lit -> Triple(out, on, lit) }) { (out, on, lit) ->
+            brain.cover(out || !lit)
+            if (out || !lit) setTyping(false)
             // While the island is out of the way ColorOS pops notifications up itself again
             ModuleLink.setIslandOnScreen(visible = on && !out, live = on && !out)
         }
 
-        collect("Unlock", UnlockScan.state) { state ->
-            if (state.active && (turned.value || UnlockScan.stale(state))) UnlockScan.finish(state.session)
-            else brain.unlock(state)
+        collect("Unlock", combine(UnlockScan.state, awake) { state, lit -> state to lit }) { (state, lit) ->
+            when {
+                // It has to wait until there is a screen to play on, and what went wrong before that is of no interest
+                !lit -> if (state.active && state.verdict != UnlockScan.Verdict.Match && state.verdict != UnlockScan.Verdict.None) {
+                    UnlockScan.finish(state.session)
+                } else brain.unlock(UnlockScan.State())
+                state.active && (turned.value || UnlockScan.stale(state)) -> UnlockScan.finish(state.session)
+                else -> brain.unlock(state)
+            }
         }
     }
 
@@ -216,21 +227,22 @@ class ColorIslandOverlayService : AccessibilityService() {
         collect("Scenes", brain.scene) { scene ->
             if (scene.stage == Stage.Card || scene.stage == Stage.Unlock) window.tall(true)
             if (scene.stage != Stage.Card) setTyping(false)
-            if (scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Unlock) touchFor(scene, null)
+            if (scene.stage == Stage.Hidden || scene.stage == Stage.Unlock) touchFor(scene, null)
         }
-        collect("Session", settings.map { it.enabled }.distinctUntilChanged()) { on ->
+        val enabled = settings.map { it.enabled }.distinctUntilChanged()
+        collect("Session", enabled) { on ->
             if (on) {
-                foreground.ensureStarted()
-                window.show { Island() }
                 music.start()
                 ListenerCare.look(this)
                 notificationRepository.sendCommand(ColorIslandCommand.SyncShade)
                 HoleFinder.ask(this)
-            } else {
-                music.stop()
+            } else music.stop()
+        }
+        // Taken away altogether while the phone sleeps: a window without frames would leave its last picture on the screen
+        collect("Window", combine(enabled, awake) { on, lit -> on && lit }.distinctUntilChanged()) { on ->
+            if (on) window.show { Island() } else {
                 window.hide()
                 ModuleLink.setCover(null)
-                foreground.stopSafely()
             }
         }
     }
@@ -270,7 +282,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                     ceil(goal.right + side).toInt(), ceil(goal.bottom + if (scene.stage == Stage.Capsule) 7f * d else 2f * d).toInt()
                 )
             }
-            Stage.Hidden, Stage.Dot -> if (!scene.waiting) Rect() else Rect(
+            Stage.Hidden -> if (!scene.waiting) Rect() else Rect(
                 floor(f.centreX - f.hole.size / 2f - 30f * d).toInt(), 0,
                 ceil(f.centreX + f.hole.size / 2f + 30f * d).toInt(), ceil(f.hole.bottom + 9f * d).toInt()
             )
@@ -296,9 +308,9 @@ class ColorIslandOverlayService : AccessibilityService() {
         override fun tap() = brain.tap()
         override fun close() = brain.close()
         override fun hide() = brain.hide()
-        override fun reveal() = brain.reveal()
+        override fun inward(way: Int) = brain.inward(way)
+        override fun outward(way: Int) = brain.outward(way)
         override fun turn(step: Int) = brain.turn(step)
-        override fun canTurn() = brain.canTurn()
         override fun hold(on: Boolean) = brain.hold(on)
         override fun engage() = brain.engage()
         override fun openShade() {
@@ -322,19 +334,29 @@ class ColorIslandOverlayService : AccessibilityService() {
             runCatchingLogged(TAG, "Screen state not read") {
                 when (intent.action) {
                     Intent.ACTION_SCREEN_ON -> {
-                        owners.resume()
-                        awake.value = true
-                        locked.value = keyguardUp()
+                        lookAtScreen()
+                        if (awake.value) locked.value = keyguardUp() else screen.lookAgain()
                     }
-                    Intent.ACTION_SCREEN_OFF -> {
-                        awake.value = false
-                        shade.forget()
-                        locked.value = true
-                        owners.pause()
-                    }
+                    Intent.ACTION_SCREEN_OFF -> lookAtScreen()
                     Intent.ACTION_USER_PRESENT -> locked.value = false
                 }
             }
+        }
+    }
+
+    private fun lookAtScreen() {
+        if (destroyed) return
+        val on = screen.inUse()
+        if (on == awake.value) return
+        if (on) {
+            owners.resume()
+            locked.value = keyguardUp()
+            awake.value = true
+        } else {
+            awake.value = false
+            shade.forget()
+            locked.value = true
+            owners.pause()
         }
     }
 
@@ -344,6 +366,7 @@ class ColorIslandOverlayService : AccessibilityService() {
     private var detector: FullscreenDetector? = null
 
     private fun listenToPhone() {
+        screen.start()
         registerReceiver(
             screenReceiver,
             IntentFilter().apply {
@@ -440,6 +463,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             val type = event.eventType
             val from = event.packageName?.toString()
             if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return@runCatchingLogged
+            lookAtScreen()
             detector?.refresh()
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && from != null && from != packageName) {
                 frontApp.opened(from)
@@ -509,6 +533,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         ModuleLink.setCover(null)
         ModuleLink.setIslandOnScreen(visible = false, live = false)
         scope.cancel()
+        screen.stop()
         runCatchingLogged(TAG, "Receivers not removed") { unregisterReceiver(screenReceiver) }
         systemEvents?.let { receiver ->
             runCatchingLogged(TAG, "Receivers not removed") {
@@ -516,7 +541,6 @@ class ColorIslandOverlayService : AccessibilityService() {
                 unregisterReceiver(receiver)
             }
         }
-        foreground.stopSafely()
         owners.destroy()
         super.onDestroy()
     }

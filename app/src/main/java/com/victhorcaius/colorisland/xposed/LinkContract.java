@@ -15,8 +15,11 @@ import com.victhorcaius.colorisland.BuildConfig;
 public final class LinkContract {
     public static final String APP = BuildConfig.APPLICATION_ID;
     public static final String SYSTEM_UI = "com.android.systemui";
-    /** Read by the hooks when they load, so an app updated since then sees that they are older than itself. */
-    public static final int VERSION = BuildConfig.VERSION_CODE;
+    /**
+     * Raised whenever the hooks change. They read it when they load, so an app updated since then sees that they are older
+     * than itself and need a restart; an update of the app alone needs none.
+     */
+    public static final int VERSION = 2;
     public static final String OVERLAY_SERVICE = "com.victhorcaius.colorisland.service.ColorIslandOverlayService";
 
     public static final String LISTENER_SERVICE =

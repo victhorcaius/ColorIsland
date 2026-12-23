@@ -45,10 +45,10 @@ import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwipeDown
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material.icons.rounded.SwipeRight
+import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Icon
@@ -155,12 +155,6 @@ internal fun IslandTab(
                     { shown = HideSteps[it]; save { repository.setIdleTimeoutMs(HideSteps[it] * 1000) } },
                     onStep = { shown = HideSteps[it] }
                 )
-                Choice(stringResource(R.string.hide_into)) {
-                    ChoiceBar(
-                        listOf(true to stringResource(R.string.hide_dot), false to stringResource(R.string.hide_gone)),
-                        settings.colorOsDot, { save { repository.setColorOsDot(it) } }
-                    )
-                }
             }
         }
     }
@@ -194,7 +188,7 @@ internal fun IslandTab(
         PlainRow(stringResource(R.string.gesture_tap), icon = Icons.Rounded.TouchApp)
         PlainRow(stringResource(R.string.gesture_hide), icon = Icons.Rounded.SwipeRight)
         PlainRow(stringResource(R.string.gesture_show), icon = Icons.Rounded.SwipeLeft)
-        PlainRow(stringResource(R.string.gesture_turn), icon = Icons.Rounded.SwapHoriz)
+        PlainRow(stringResource(R.string.gesture_up), icon = Icons.Rounded.SwipeUp)
         PlainRow(stringResource(R.string.gesture_shade), icon = Icons.Rounded.SwipeDown)
     }
 }
@@ -336,7 +330,7 @@ private val Samples = listOf(
     Sample(Icons.Rounded.ChatBubble, Color(0xFF3E8BFF), R.string.sample_name, 140.dp)
 )
 
-private enum class Pose { Hole, Dot, Capsule }
+private enum class Pose { Hole, Capsule }
 
 /** The top of a small screen with an island that behaves the way it is set up below. */
 @Composable
@@ -344,7 +338,7 @@ private fun Stage(settings: ColorIslandSettings, modifier: Modifier = Modifier) 
     val speed = AnimationSpeed.fromId(settings.animSpeedPortrait)
     var pose by remember { mutableStateOf(Pose.Hole) }
     var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(settings.enabled, settings.colorOsDot, settings.idleTimeoutNever, settings.animSpeedPortrait) {
+    LaunchedEffect(settings.enabled, settings.idleTimeoutNever, settings.animSpeedPortrait) {
         pose = Pose.Hole
         if (!settings.enabled) return@LaunchedEffect
         delay(350)
@@ -352,7 +346,7 @@ private fun Stage(settings: ColorIslandSettings, modifier: Modifier = Modifier) 
             pose = Pose.Capsule
             delay(2_300)
             if (!settings.idleTimeoutNever) {
-                pose = if (settings.colorOsDot) Pose.Dot else Pose.Hole
+                pose = Pose.Hole
                 delay(1_500)
             }
             index = (index + 1) % Samples.size
@@ -361,9 +355,8 @@ private fun Stage(settings: ColorIslandSettings, modifier: Modifier = Modifier) 
     val sample = Samples[index]
     val scale = settings.islandSize / 100f
     val spec = spring<Dp>(0.74f, 330f * speed.stiffnessScale)
-    val width by animateDpAsState(if (pose == Pose.Capsule) sample.width * scale else if (pose == Pose.Dot) 25.dp else HOLE, spec, label = "w")
-    val height by animateDpAsState(if (pose == Pose.Capsule) 28.dp * scale else if (pose == Pose.Dot) 25.dp else HOLE, spec, label = "h")
-    val dot by animateFloatAsState(if (pose == Pose.Dot) 1f else 0f, tween(speed.userDurationMs(180)), label = "dot")
+    val width by animateDpAsState(if (pose == Pose.Capsule) sample.width * scale else HOLE, spec, label = "w")
+    val height by animateDpAsState(if (pose == Pose.Capsule) 28.dp * scale else HOLE, spec, label = "h")
     Box(
         modifier.fillMaxWidth().height(142.dp).clip(RoundedCornerShape(24.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF0F6FDB), Color(0xFF18A79B), Color(0xFFF2A27E))))
@@ -383,15 +376,12 @@ private fun Stage(settings: ColorIslandSettings, modifier: Modifier = Modifier) 
             androidx.compose.animation.AnimatedVisibility(
                 pose == Pose.Capsule, enter = fadeIn(tween(160, 90)), exit = fadeOut(tween(70))
             ) { Capsule(sample) }
-            if (dot > 0f) {
-                Box(Modifier.fillMaxSize().alpha(dot).background(sample.tint))
-            }
         }
         // The camera is always there, whatever the island does
         if (pose != Pose.Hole) {
             Box(
                 Modifier.align(Alignment.TopCenter).offset(y = 23.dp - 9.5.dp).size(19.dp).clip(CircleShape)
-                    .background(if (pose == Pose.Dot) Color.Black else Color(0xFF0B1118))
+                    .background(Color(0xFF0B1118))
             )
         }
         AnimatedContent(

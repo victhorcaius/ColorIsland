@@ -76,24 +76,19 @@ class IslandBrainTest {
     }
 
     @Test
-    fun `with auto-hide on it rests as a ring or not at all`() {
-        brain(BrainRules(hideAfterMs = 3_000L)) { b ->
-            b.show(listOf(song))
-            pass(2_990L)
-            assertEquals(Stage.Capsule, b.stage)
-            pass(20L)
-            assertEquals(Stage.Dot, b.stage)
-            assertTrue(b.scene.value.waiting)
-            assertEquals("song", b.key)
-        }
-        brain(BrainRules(hideAfterMs = 3_000L, dot = false)) { b ->
-            b.show(listOf(song))
-            pass(3_010L)
-            assertEquals(Stage.Hidden, b.stage)
-            assertTrue("it can still be brought back", b.scene.value.waiting)
-            b.reveal()
-            assertEquals(Stage.Capsule, b.stage)
-        }
+    fun `with auto-hide on it goes behind the lens and leaves nothing to be seen`() = brain(BrainRules(hideAfterMs = 3_000L)) { b ->
+        b.show(listOf(song, card("chat")))
+        b.inward(1)
+        val last = b.key
+        pass(2_990L)
+        assertEquals(Stage.Capsule, b.stage)
+        pass(20L)
+        assertEquals(Stage.Hidden, b.stage)
+        assertNull(b.scene.value.card)
+        assertTrue("it can still be brought back", b.scene.value.waiting)
+        assertTrue(b.outward(1))
+        assertEquals(Stage.Capsule, b.stage)
+        assertEquals("with what was seen last", last, b.key)
     }
 
     @Test
@@ -109,13 +104,15 @@ class IslandBrainTest {
     fun `without another app a turn does nothing`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song))
         val before = b.scene.value
-        assertFalse(b.canTurn())
         assertFalse(b.turn(1))
         assertFalse(b.turn(-1))
+        assertFalse(b.outward(1))
+        assertFalse(b.outward(-1))
         assertEquals(before, b.scene.value)
         // Two messages of the same app are one thing, too
         b.show(listOf(card("a1", app = "chat"), card("a2", app = "chat")))
-        assertFalse(b.canTurn())
+        assertFalse(b.turn(1))
+        assertFalse(b.outward(1))
         assertTrue(b.scene.value.others.isEmpty())
     }
 
@@ -131,15 +128,100 @@ class IslandBrainTest {
     }
 
     @Test
+    fun `swiping in goes through all apps before it hides, swiping out goes the same way back`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat"), card("mail")))
+        val seen = ArrayList<String?>()
+        repeat(3) {
+            assertEquals(Stage.Capsule, b.stage)
+            seen += b.key
+            b.inward(1)
+        }
+        assertEquals(setOf("song", "chat", "mail"), seen.toSet())
+        assertEquals("only after the last one", Stage.Hidden, b.stage)
+        assertTrue(b.scene.value.waiting)
+        val back = ArrayList<String?>()
+        repeat(3) {
+            assertTrue(b.outward(-1))
+            assertEquals(Stage.Capsule, b.stage)
+            back += b.key
+        }
+        assertEquals(seen.reversed(), back)
+        assertFalse("nothing before the first", b.outward(-1))
+        assertEquals(seen[0], b.key)
+        b.inward(1)
+        assertEquals("and in again", seen[1], b.key)
+    }
+
+    @Test
+    fun `from the other side it begins with the one before`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat"), card("mail")))
+        val first = b.key
+        b.turn(-1)
+        val before = b.key
+        b.turn(1)
+        assertEquals(first, b.key)
+        b.inward(-1)
+        assertEquals(before, b.key)
+        b.inward(-1)
+        assertEquals(Stage.Capsule, b.stage)
+        b.inward(-1)
+        assertEquals(Stage.Hidden, b.stage)
+    }
+
+    @Test
+    fun `with one app a swipe in hides at once`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song))
+        b.inward(1)
+        assertEquals(Stage.Hidden, b.stage)
+        pass(3_600_000L)
+        assertEquals(Stage.Hidden, b.stage)
+        assertTrue(b.outward(1))
+        assertEquals("song", b.key)
+        assertFalse(b.outward(1))
+    }
+
+    @Test
+    fun `an app that ends or has news does not disturb the way back`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat"), card("mail")))
+        repeat(3) { b.inward(1) }
+        b.show(listOf(song, card("chat")))
+        assertEquals(Stage.Hidden, b.stage)
+        b.show(listOf(song, card("chat", at = 2L)))
+        assertEquals("a new message comes out", "chat", b.key)
+        assertTrue(b.outward(1))
+        assertEquals("the rest is still behind the lens", "song", b.key)
+        assertFalse(b.outward(1))
+        b.show(emptyList())
+        assertEquals(Stage.Hidden, b.stage)
+        assertFalse(b.scene.value.waiting)
+        assertFalse(b.outward(1))
+    }
+
+    @Test
+    fun `swiping out fetches what was put away all at once, too`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat")))
+        b.hide()
+        b.show(listOf(song, card("chat"), card("mail")))
+        assertEquals("mail", b.key)
+        assertTrue(b.outward(1))
+        val second = b.key
+        assertTrue(second != "mail")
+        assertTrue(b.outward(1))
+        assertTrue(b.key != "mail" && b.key != second)
+        assertEquals("all three are there again", 2, b.scene.value.others.size)
+        assertFalse(b.scene.value.waiting)
+    }
+
+    @Test
     fun `hide and reveal`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat")))
         b.hide()
-        assertEquals(Stage.Dot, b.stage)
+        assertEquals(Stage.Hidden, b.stage)
         pass(60_000L)
-        assertEquals("what was put away does not come back by itself", Stage.Dot, b.stage)
+        assertEquals("what was put away does not come back by itself", Stage.Hidden, b.stage)
         // Progress of a song is no news
         b.show(listOf(song.copy(mediaPositionMs = 5_000L), card("chat")))
-        assertEquals(Stage.Dot, b.stage)
+        assertEquals(Stage.Hidden, b.stage)
         b.reveal()
         assertEquals(Stage.Capsule, b.stage)
         b.hide()
@@ -215,6 +297,6 @@ class IslandBrainTest {
         assertEquals(Stage.Capsule, b.stage)
         b.hold(false)
         pass(1_010L)
-        assertEquals(Stage.Dot, b.stage)
+        assertEquals(Stage.Hidden, b.stage)
     }
 }

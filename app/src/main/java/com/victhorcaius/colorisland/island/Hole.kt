@@ -161,7 +161,6 @@ data class IslandFrame(
 
     /** Always taller than the hole, so that the black runs around the whole lens. */
     val capsuleHeight: Float = max(30f * density * scale, hole.size + 4f * density)
-    val dotSize: Float = hole.size + 4f * density
 
     /** Room the lens takes in the middle of the capsule. */
     val lensGap: Float = hole.size + 8f * density

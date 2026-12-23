@@ -9,6 +9,10 @@
 
 package com.victhorcaius.colorisland.service
 
+import org.robolectric.Shadows.shadowOf
+import android.os.PowerManager
+import android.content.Intent
+import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -63,6 +67,9 @@ class WholeAppTest {
     private fun island(): View? =
         windows().firstOrNull { (it.layoutParams as? WindowManager.LayoutParams)?.title == "ColorIsland" }
 
+    private fun touchable() = island()?.layoutParams?.let { it as WindowManager.LayoutParams }
+        ?.let { it.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0 } == true
+
     @Test
     fun `the overlay comes up, shows an event and leaves with the switch`() {
         val settings = ColorIslandRepositories.settingsRepository(app)
@@ -78,6 +85,20 @@ class WholeAppTest {
         for (event in IslandEvent.entries) DemoEvents.show(app, cards, event, autoExpand = false, stays = true)
         pass(1_500) { p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0 }
         assertEquals("now it does", 0, p.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        val notices = app.getSystemService(NotificationManager::class.java)
+        assertTrue("no notification says that it runs", notices.activeNotifications.none { it.id == 8105 })
+        // The phone sleeps: nothing may be left on the always-on display or on the screen that waits for a finger
+        val power = app.getSystemService(PowerManager::class.java)
+        shadowOf(power).setIsInteractive(false)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        pass(1_000) { island() == null }
+        assertEquals("asleep", null, island())
+        shadowOf(power).setIsInteractive(true)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        pass(1_000) { island() != null }
+        assertNotNull("awake again", island())
+        pass(1_500) { touchable() }
+        assertTrue("with everything that was on it", touchable())
         DemoEvents.clearAll(cards, app)
         val brain = ColorIslandOverlayService::class.java.getDeclaredField("brain").apply { isAccessible = true }
             .get(service.get()) as IslandBrain

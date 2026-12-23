@@ -91,9 +91,6 @@
     <string name="hide_auto_note">When off, the island never leaves by itself. Only flashes such as a changed ring mode still last a few seconds.</string>
     <string name="hide_after">Hide after</string>
     <string name="seconds">%1$d s</string>
-    <string name="hide_into">While hidden, events rest as</string>
-    <string name="hide_dot">A dot at the camera</string>
-    <string name="hide_gone">Nothing</string>
     <string name="motion_title">Motion</string>
     <string name="motion_speed">Speed</string>
     <string name="speed_slow">Slow</string>
@@ -106,8 +103,8 @@
     <string name="haptics_strong">Strong</string>
     <string name="gestures_title">Gestures</string>
     <string name="gesture_tap">Tap the island to open it, tap outside or swipe up to close</string>
-    <string name="gesture_hide">Swipe toward the camera to put it away</string>
-    <string name="gesture_show">Swipe sideways from the camera to bring it back</string>
+    <string name="gesture_hide">Swipe into the camera for the next notification; after the last one the island hides</string>
+    <string name="gesture_show">Swipe out of the camera to bring it back or go to the previous one</string>
     <string name="gesture_shade">Swipe down at the camera for the notification shade</string>
     <string name="events_title">Shown on the island</string>
     <string name="events_note">Tap to switch on or off.</string>
@@ -170,7 +167,7 @@
     <string name="copied">Copied</string>
     <string name="uninstall">Uninstall ColorIsland</string>
     <string name="uninstall_note">Without the app, the ColorOS island, Live Alerts and pop-ups are back as they were.</string>
-    <string name="gesture_turn">Swipe away from the camera for the next app on the island</string>
+    <string name="gesture_up">Swipe up to hide everything at once</string>
     <string name="try_no_listener">Android does not hand notifications to ColorIsland yet, so messages do not reach the island. The app keeps trying, see the System tab.</string>
     <string name="place_title">Position and size</string>
     <string name="place_exact">The camera position comes from ColorOS itself. Adjust only if it still looks off.</string>

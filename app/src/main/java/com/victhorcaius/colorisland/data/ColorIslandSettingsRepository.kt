@@ -46,7 +46,6 @@ internal object Keys {
     val IslandSize = intPreferencesKey("island_size")
     val IdleTimeoutNever = booleanPreferencesKey("idle_timeout_never")
     val IdleTimeoutMs = intPreferencesKey("idle_timeout_ms")
-    val Dot = booleanPreferencesKey("color_os_dot")
     val Speed = stringPreferencesKey("anim_speed_portrait")
     val Haptics = stringPreferencesKey("haptic_strength")
     val DisabledEvents = stringSetPreferencesKey("disabled_events")
@@ -75,7 +74,6 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         idleTimeoutNever = p[Keys.IdleTimeoutNever] ?: d.idleTimeoutNever,
         idleTimeoutMs = (p[Keys.IdleTimeoutMs] ?: d.idleTimeoutMs)
             .coerceIn(ColorIslandSettings.MIN_IDLE_TIMEOUT_MS, ColorIslandSettings.MAX_IDLE_TIMEOUT_MS),
-        colorOsDot = p[Keys.Dot] ?: d.colorOsDot,
         animSpeedPortrait = p[Keys.Speed]?.takeIf { it in AnimationSpeed.VALID_IDS } ?: d.animSpeedPortrait,
         hapticStrength = p[Keys.Haptics]?.takeIf { it in HapticStrength.VALID_IDS } ?: d.hapticStrength,
         disabledEvents = p[Keys.DisabledEvents] ?: d.disabledEvents,
@@ -120,7 +118,6 @@ class ColorIslandSettingsRepository(private val context: Context) : SettingsSour
 
     suspend fun setIdleTimeoutNever(value: Boolean) = put(Keys.IdleTimeoutNever, value)
     suspend fun setIdleTimeoutMs(value: Int) = put(Keys.IdleTimeoutMs, value)
-    suspend fun setColorOsDot(value: Boolean) = put(Keys.Dot, value)
     suspend fun setAnimSpeedPortrait(value: String) = put(Keys.Speed, value)
     suspend fun setHapticStrength(value: String) = put(Keys.Haptics, value)
     suspend fun setEventEnabled(eventId: String, on: Boolean) = edit {

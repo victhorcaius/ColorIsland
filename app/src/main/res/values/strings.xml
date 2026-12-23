@@ -91,9 +91,6 @@
     <string name="hide_auto_note">Tắt thì đảo không bao giờ tự đi. Chỉ tin chớp nhoáng như đổi chế độ chuông là vẫn hiện vài giây.</string>
     <string name="hide_after">Ẩn sau</string>
     <string name="seconds">%1$d giây</string>
-    <string name="hide_into">Khi ẩn, sự kiện còn lại thành</string>
-    <string name="hide_dot">Chấm ở camera</string>
-    <string name="hide_gone">Biến mất</string>
     <string name="motion_title">Chuyển động</string>
     <string name="motion_speed">Tốc độ</string>
     <string name="speed_slow">Chậm</string>
@@ -106,8 +103,8 @@
     <string name="haptics_strong">Mạnh</string>
     <string name="gestures_title">Cử chỉ</string>
     <string name="gesture_tap">Chạm đảo để mở thẻ, chạm ra ngoài hoặc vuốt lên để thu lại</string>
-    <string name="gesture_hide">Vuốt về phía camera để cất đảo</string>
-    <string name="gesture_show">Vuốt từ camera sang bên để hiện lại</string>
+    <string name="gesture_hide">Vuốt vào camera để sang thông báo tiếp theo, hết thông báo thì đảo ẩn đi</string>
+    <string name="gesture_show">Vuốt từ camera ra để hiện lại hoặc về thông báo trước</string>
     <string name="gesture_shade">Vuốt xuống ở camera để mở ngăn thông báo</string>
     <string name="events_title">Hiện trên đảo</string>
     <string name="events_note">Chạm để bật hoặc tắt.</string>
@@ -170,7 +167,7 @@
     <string name="copied">Đã sao chép</string>
     <string name="uninstall">Gỡ ColorIsland</string>
     <string name="uninstall_note">Gỡ app thì đảo gốc, Live Alerts và thông báo nổi của ColorOS trở lại như cũ.</string>
-    <string name="gesture_turn">Vuốt ra xa camera để sang app khác đang có trên đảo</string>
+    <string name="gesture_up">Vuốt lên để ẩn tất cả cùng lúc</string>
     <string name="try_no_listener">Android chưa chuyển thông báo cho ColorIsland nên tin nhắn chưa lên đảo. App đang tự nối lại, xem ở tab Hệ thống.</string>
     <string name="place_title">Vị trí và kích thước</string>
     <string name="place_exact">Đã lấy đúng vị trí camera từ ColorOS. Chỉ chỉnh nếu bạn thấy còn lệch.</string>

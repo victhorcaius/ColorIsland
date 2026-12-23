@@ -102,6 +102,7 @@ internal class IslandWindow(
         val old = view ?: return
         view = null
         params = null
+        tallNow = false
         runCatchingLogged(TAG, "Island window not removed") { manager.removeViewImmediate(old) }
     }
 

@@ -21,11 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 enum class Stage {
-    /** Nothing but the camera hole. */
+    /** Nothing but the camera hole, whether or not something waits behind it. */
     Hidden,
-
-    /** A ring around the hole: something waits behind it. */
-    Dot,
     Capsule,
     Card,
 
@@ -50,9 +47,7 @@ data class Scene(
 
 data class BrainRules(
     val autoHide: Boolean = true,
-    val hideAfterMs: Long = 5_000L,
-    /** Put-away events stay as a ring around the hole. */
-    val dot: Boolean = true
+    val hideAfterMs: Long = 5_000L
 )
 
 /**
@@ -78,6 +73,12 @@ class IslandBrain(private val scope: CoroutineScope) {
     /** Put away by the user or by the timer. An event that changes in a way worth telling comes back. */
     private val away = HashSet<String>()
     private var focus: String? = null
+
+    /** What the user has swiped into the lens one after the other, the last one at the end. Swiping out brings them back. */
+    private val passed = ArrayList<String>()
+
+    /** What was shown when everything was put away. */
+    private var left: String? = null
     private var open = false
     private var openedByUser = false
     private var turn = 0
@@ -98,11 +99,14 @@ class IslandBrain(private val scope: CoroutineScope) {
         cards = list
         val keys = list.mapTo(HashSet()) { it.key }
         away.retainAll(keys)
+        val names = list.mapTo(HashSet()) { it.group }
+        passed.retainAll(names)
         var changed = false
         for (card in list) {
             val old = before[card.key]
             if (old != null && !isNews(old, card)) continue
             away.remove(card.key)
+            passed.remove(card.group)
             // The newest event is the one to look at, but it does not push a call or an open card aside
             if (known || focus == null) if (mayTakeOver(card)) focus = card.key
             changed = true
@@ -175,7 +179,7 @@ class IslandBrain(private val scope: CoroutineScope) {
     fun tap() {
         when (_scene.value.stage) {
             Stage.Capsule -> openNow()
-            Stage.Dot, Stage.Hidden -> if (away.isNotEmpty() && !covered) {
+            Stage.Hidden -> if (away.isNotEmpty() && !covered) {
                 bringBack()
                 openNow()
             }
@@ -183,16 +187,52 @@ class IslandBrain(private val scope: CoroutineScope) {
         }
     }
 
-    /** Swipe out of the camera. */
-    fun reveal() {
-        if (away.isEmpty() || covered) return
-        bringBack()
+    /**
+     * Swipe into the camera: another app's event takes the place, the next one when the finger went left ([way] 1), the one
+     * before when it went right (-1). Once all of them have had their turn everything waits behind the lens.
+     */
+    fun inward(way: Int) {
+        val now = current() ?: return
+        passed.remove(now.group)
+        passed += now.group
+        val groups = groups()
+        val at = groups.indexOfFirst { it.first().group == now.group }
+        val next = (1 until groups.size).map { groups[(at + it * way).mod(groups.size)] }.firstOrNull { it.first().group !in passed }
+        if (next == null) return hide()
+        focus = next.first().key
+        turn = way
         publish()
         restartTimers()
     }
 
-    /** Swipe into the camera: everything waits there, only a ringing call stays. */
+    /** Swipe out of the camera: brings back what went in last. False when nothing did, and then nothing moves. */
+    fun outward(way: Int): Boolean {
+        if (covered) return false
+        val now = current() ?: return reveal()
+        val back = generateSequence { passed.removeLastOrNull() }.firstOrNull { it != now.group }
+            ?: cards.filter { it.key in away && it.group != now.group }.let { list -> list.firstOrNull { it.key == left } ?: list.firstOrNull() }?.group
+            ?: return false
+        val group = cards.filter { it.group == back }
+        away.removeAll(group.mapTo(HashSet()) { it.key })
+        focus = group.first().key
+        turn = way
+        publish()
+        restartTimers()
+        return true
+    }
+
+    /** Everything that waits behind the lens is there again, beginning with what was seen last. */
+    fun reveal(): Boolean {
+        if (away.isEmpty() || covered) return false
+        bringBack()
+        publish()
+        restartTimers()
+        return true
+    }
+
+    /** All at once behind the lens, only a ringing call stays. */
     fun hide() {
+        left = current()?.key ?: left
         shut()
         cards.filterNot { it.mustStay() }.forEach { away += it.key }
         focus = null
@@ -221,8 +261,6 @@ class IslandBrain(private val scope: CoroutineScope) {
         return true
     }
 
-    fun canTurn(): Boolean = groups().size > 1
-
     // ---- inside
 
     private fun openNow() {
@@ -240,7 +278,9 @@ class IslandBrain(private val scope: CoroutineScope) {
 
     private fun bringBack() {
         away.clear()
-        focus = null
+        val card = cards.firstOrNull { it.key == left }
+        focus = card?.key
+        passed.remove(card?.group)
         turn = 0
     }
 
@@ -250,7 +290,7 @@ class IslandBrain(private val scope: CoroutineScope) {
 
     /** One group for each app that sends messages, one for each of the other events. Newest first inside. */
     private fun groups(): List<List<IslandNotification>> =
-        shown().groupBy { if (it.mode == IslandMode.Notification) "app:" + it.packageName else it.key }.values.toList()
+        shown().groupBy { it.group }.values.toList()
 
     private fun othersThan(now: IslandNotification): List<IslandNotification> {
         val groups = groups()
@@ -276,7 +316,7 @@ class IslandBrain(private val scope: CoroutineScope) {
                 turn = turn, waiting = waiting.isNotEmpty()
             )
             waiting.isEmpty() -> Scene(Stage.Hidden)
-            else -> Scene(if (rules.dot) Stage.Dot else Stage.Hidden, waiting.first(), waiting = true)
+            else -> Scene(Stage.Hidden, waiting = true)
         }
     }
 
@@ -299,6 +339,7 @@ class IslandBrain(private val scope: CoroutineScope) {
         } else if (rules.autoHide && shown().any { !it.staysOut() }) {
             hideJob = scope.launch {
                 delay(rules.hideAfterMs)
+                left = current()?.key ?: left
                 shown().filterNot { it.staysOut() }.forEach { away += it.key }
                 focus = null
                 turn = 0
@@ -319,6 +360,10 @@ class IslandBrain(private val scope: CoroutineScope) {
 
         /** What the user follows all the time is not put away by the timer. */
         private fun IslandNotification.staysOut() = mode == IslandMode.IncomingCall || mode == IslandMode.Navigation
+
+        /** One for each app that sends messages, one for each of the other events. */
+        private val IslandNotification.group: String
+            get() = if (mode == IslandMode.Notification) "app:$packageName" else key
 
         /** Whether the change from [old] to [new] is worth showing again after it was put away. */
         internal fun isNews(old: IslandNotification, new: IslandNotification): Boolean = when (new.mode) {

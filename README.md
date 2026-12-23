@@ -1,4 +1,4 @@
-# ColorIsland 1.1
+# ColorIsland 1.2
 
 Đảo thông báo cho ColorOS 15 (Android 15), cần root (KernelSU) và LSPosed/Vector. Bản fork của Smart Island, giấy phép GNU GPL v3
 (xem `NOTICE.md` và `LICENSE`).

@@ -22,7 +22,6 @@ import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
 import android.service.notification.StatusBarNotification
-import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.data.SettingsSource
 import com.victhorcaius.colorisland.data.ColorIslandSettings
@@ -334,7 +333,7 @@ object ModuleLink {
             stock = features and LinkContract.FEATURE_STOCK != 0,
             unlock = features and LinkContract.FEATURE_UNLOCK != 0,
             relay = features and LinkContract.FEATURE_RELAY != 0,
-            outdated = version != BuildConfig.VERSION_CODE
+            outdated = version != LinkContract.VERSION
         )
         AppLogRecorder.i(TAG, "system UI hook connected, features=$features")
         sendRules()

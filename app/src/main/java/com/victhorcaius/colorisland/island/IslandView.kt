@@ -10,7 +10,6 @@
 package com.victhorcaius.colorisland.island
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
@@ -25,18 +24,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -47,21 +40,20 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,10 +61,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -100,7 +94,6 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -109,25 +102,28 @@ import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.UnlockScan
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** What the island asks of the world around it. */
 interface IslandWorld {
     fun tap()
     fun close()
     fun hide()
-    fun reveal()
+
+    /** Swiped into the lens, [way] 1 to the left, -1 to the right. */
+    fun inward(way: Int)
+
+    /** Swiped out of it. False when nothing is left to come out. */
+    fun outward(way: Int): Boolean
     fun turn(step: Int): Boolean
-    fun canTurn(): Boolean
     fun hold(on: Boolean)
     fun engage()
     fun openShade()
@@ -165,15 +161,6 @@ internal class Blob(frame: IslandFrame) {
     val radius = Animatable(frame.hole.size)
     val seen = Animatable(0f)
 
-    /** 0..1: a finger is pushing the capsule into the lens. */
-    val push = Animatable(0f)
-
-    /** Px, a finger is lifting the card. */
-    val lift = Animatable(0f)
-
-    /** Px, a finger is moving on to the next event. */
-    val slide = Animatable(0f)
-
     /** 0 the black of the capsule .. 1 the glass of an open card. */
     val clear = Animatable(0f)
 
@@ -192,11 +179,10 @@ internal class Blob(frame: IslandFrame) {
     var resting by mutableStateOf<Extent?>(null)
 
     fun extent(frame: IslandFrame): Extent {
-        val full = width.value
         val give = 1f - 0.03f * press.value * clear.value
-        val w = (full + (frame.dotSize - full) * push.value) * give
+        val w = width.value * give
         val h = height.value * give
-        val middle = top.value + height.value / 2f + lift.value * 0.6f
+        val middle = top.value + height.value / 2f
         return Extent(
             frame.centreX - w / 2f, middle - h / 2f, frame.centreX + w / 2f, middle + h / 2f, min(radius.value, min(w, h) / 2f)
         )
@@ -221,7 +207,6 @@ private class BlobShape(private val e: Extent) : Shape {
 
 private sealed interface Face {
     data object None : Face
-    data class Dot(val key: String) : Face
     data class Capsule(val key: String) : Face
     data class Card(val key: String) : Face
     data class Unlock(val session: Int, val kind: UnlockScan.Kind) : Face
@@ -229,7 +214,6 @@ private sealed interface Face {
 
 private fun faceOf(scene: Scene): Face = when (scene.stage) {
     Stage.Hidden -> Face.None
-    Stage.Dot -> Face.Dot(scene.card?.key.orEmpty())
     Stage.Capsule -> Face.Capsule(scene.card?.key.orEmpty())
     Stage.Card -> Face.Card(scene.card?.key.orEmpty())
     Stage.Unlock -> scene.unlock?.let { Face.Unlock(it.session, it.kind) } ?: Face.None
@@ -285,8 +269,6 @@ internal fun IslandView(
     }
     LaunchedEffect(face) {
         sizes.keys.retainAll { it == face || it is Face.Capsule || it is Face.Card }
-        launch { if (blob.slide.value != 0f) blob.slide.animateTo(0f, spring(0.9f, 500f)) }
-        blob.push.takeIf { face !is Face.Capsule || it.value != 0f }?.animateTo(0f, spring(0.9f, 420f))
     }
     LaunchedEffect(Unit) {
         snapshotFlow { blob.cover(frameNow) }.collectLatest { report(it) }
@@ -300,7 +282,10 @@ internal fun IslandView(
         Box(Modifier.fillMaxSize().islandGestures(scope, blob, { sceneNow }, { frameNow }, world)) {
             Brackets(blob, frame, scene.stage == Stage.Capsule && scene.others.isNotEmpty())
             Resting(blob, scene.others.firstOrNull().takeIf { scene.stage == Stage.Card && !scene.whole }, frame, look, slow)
-            MoreCards(more, blob, frame, look, world, actions, slow) { moreHeight.intValue = it }
+            MoreCards(
+                if (scene.stage == Stage.Hidden || scene.stage == Stage.Unlock) emptyList() else scene.others.take(MORE_CARDS),
+                more.isNotEmpty(), blob, frame, look, world, actions, slow
+            ) { moreHeight.intValue = it }
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     alpha = blob.seen.value
@@ -320,8 +305,7 @@ internal fun IslandView(
                     val look2 = faceLook(shown, trail, scene.turn != 0, slow)
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
-                            alpha = look2.alpha.value * (1f - (blob.push.value * 1.7f).coerceIn(0f, 1f))
-                            translationX = blob.slide.value
+                            alpha = look2.alpha.value
                             follow(shown, trail, blob, frame, sizes[shown], look2.alpha.value)
                             val r = look2.blur.value * density
                             renderEffect = if (r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
@@ -372,7 +356,7 @@ private fun AnimatedVisibilityScope.faceLook(shown: Face, trail: Trail, turned: 
         else -> tween(ms(160), ms(120))
     }
     val far = when {
-        shown is Face.Unlock || shown is Face.Dot -> 0f
+        shown is Face.Unlock -> 0f
         sideways -> 3f
         shown is Face.Card -> 12f
         else -> 9f
@@ -414,7 +398,7 @@ private fun GraphicsLayerScope.follow(shown: Face, trail: Trail, blob: Blob, fra
 /** Something more is there: ColorOS sets the capsule in flat round brackets then. */
 @Composable
 private fun Brackets(blob: Blob, frame: IslandFrame, on: Boolean) {
-    val seen by animateFloatAsState(if (on) 1f else 0f, tween(300), label = "brackets")
+    val seen by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 300 else 110), label = "brackets")
     if (seen <= 0.01f) return
     Canvas(Modifier.fillMaxSize()) {
         val e = blob.extent(frame)
@@ -425,7 +409,7 @@ private fun Brackets(blob: Blob, frame: IslandFrame, on: Boolean) {
         val half = asin(tall / 2f / r) * 180f / PI.toFloat()
         val away = (1.5f + 2.8f * seen) * d
         val y = (e.top + e.bottom) / 2f
-        val alpha = (seen * (1f - blob.push.value * 2f)).coerceIn(0f, 1f)
+        val alpha = seen
         for (left in listOf(true, false)) {
             // The middle of the bracket is [away] from the capsule, the circle it is a part of lies on the capsule's side
             val x = if (left) e.left - away + r else e.right + away - r
@@ -468,10 +452,16 @@ private fun Resting(blob: Blob, card: IslandNotification?, frame: IslandFrame, l
     ) { CapsuleFace(shown, frame, look.private, Modifier.graphicsLayer { alpha = ((seen - 0.4f) / 0.6f).coerceIn(0f, 1f) }) }
 }
 
-/** The other apps' cards, one below the other under the open one. They follow its lower edge. */
+/**
+ * The other apps' cards, one below the other under the open one. They follow its lower edge.
+ *
+ * To build one takes longer than a frame, so that is done while the capsule rests, one card at a time. When the island
+ * opens they are only drawn.
+ */
 @Composable
 private fun MoreCards(
     cards: List<IslandNotification>,
+    open: Boolean,
     blob: Blob,
     frame: IslandFrame,
     look: IslandLook,
@@ -480,58 +470,101 @@ private fun MoreCards(
     slow: Float,
     onHeight: (Int) -> Unit
 ) {
+    fun ms(base: Int) = (base * slow).roundToInt().coerceAtLeast(1)
     var kept by remember { mutableStateOf(cards) }
     if (cards.isNotEmpty() && kept != cards) kept = cards
+    val built = remember { mutableStateListOf<String>() }
+    val keys = cards.map { it.key }
+    LaunchedEffect(keys, open) {
+        if (keys.isEmpty()) {
+            delay(ms(320).toLong())
+            built.clear()
+            kept = emptyList()
+            return@LaunchedEffect
+        }
+        built.retainAll(keys)
+        // Not while the capsule is still on its way
+        if (!open) delay(ms(BUILD_AFTER_MS).toLong())
+        for (key in keys) if (key !in built) {
+            built += key
+            withFrameNanos { }
+        }
+    }
     if (kept.isEmpty()) return
-    fun ms(base: Int) = (base * slow).roundToInt().coerceAtLeast(1)
     Column(
         Modifier.placedAt(frame.cardLeft, 0f).graphicsLayer { translationY = blob.extent(frame).bottom }.onSizeChanged { onHeight(it.height) }
     ) {
         kept.forEachIndexed { i, card ->
-            key(card.key) {
-                AnimatedVisibility(
-                    remember { MutableTransitionState(false) }.apply { targetState = cards.isNotEmpty() },
-                    enter = fadeIn(tween(ms(200), ms(110 + 50 * i))) +
-                        scaleIn(tween(ms(360), ms(70 + 50 * i), Flow), 0.72f, TransformOrigin(0.5f, 0f)) +
-                        slideInVertically(tween(ms(360), ms(40 + 40 * i), Flow)) { -it / 2 },
-                    exit = fadeOut(tween(ms(120))) + scaleOut(tween(ms(220), easing = Middle), 0.7f, TransformOrigin(0.5f, 0f))
-                ) {
-                    Box(
-                        Modifier.padding(top = 8.dp).glassCard(card, blob, frame)
-                            .clickable(remember { MutableInteractionSource() }, null) { world.openApp(card) }
-                    ) {
-                        CardFace(
-                            card,
-                            CardStage(frame, actions, look.private, false, false, {}, onDone = { world.close() }, onTouched = { world.engage() })
-                        )
-                    }
-                }
-            }
+            key(card.key) { if (card.key in built) MoreCard(card, i, open && cards.isNotEmpty(), blob, frame, look, world, actions, slow) }
         }
     }
-    LaunchedEffect(cards.isEmpty()) {
-        if (cards.isEmpty()) {
-            delay(ms(320).toLong())
-            kept = emptyList()
+}
+
+private const val BUILD_AFTER_MS = 900
+
+@Composable
+private fun MoreCard(
+    card: IslandNotification,
+    place: Int,
+    open: Boolean,
+    blob: Blob,
+    frame: IslandFrame,
+    look: IslandLook,
+    world: IslandWorld,
+    actions: CardActions,
+    slow: Float
+) {
+    fun ms(base: Int) = (base * slow).roundToInt().coerceAtLeast(1)
+    val out = remember { Animatable(0f) }
+    LaunchedEffect(open) {
+        if (open) out.animateTo(1f, tween(ms(380), ms(50 + 45 * place), Flow)) else out.animateTo(0f, tween(ms(200), easing = Middle))
+    }
+    val there by remember { derivedStateOf { out.value > 0f } }
+    // It fades faster than it moves, both ways
+    val seen = { (out.value * 1.8f - 0.1f).coerceIn(0f, 1f) }
+    CompositionLocalProvider(LocalAwake provides (look.awake && there)) {
+        Box(
+            Modifier.layout { measurable, limits ->
+                val p = measurable.measure(limits)
+                // Measured, but neither drawn nor touched until it is wanted
+                layout(p.width, p.height) { if (there) p.place(0, 0) }
+            }.graphicsLayer {
+                val s = 0.76f + 0.24f * out.value
+                alpha = seen()
+                scaleX = s
+                scaleY = s
+                transformOrigin = TransformOrigin(0.5f, 0f)
+                translationY = -size.height * 0.42f * (1f - out.value)
+            }.padding(top = 8.dp).glassCard(card, blob, frame, seen)
+                .clickable(remember { MutableInteractionSource() }, null) { world.openApp(card) }
+        ) {
+            CardFace(
+                card,
+                CardStage(frame, actions, look.private, false, false, {}, onDone = { world.close() }, onTouched = { world.engage() })
+            )
         }
     }
 }
 
 @Composable
-private fun Modifier.glassCard(card: IslandNotification, blob: Blob, frame: IslandFrame): Modifier {
+private fun Modifier.glassCard(card: IslandNotification, blob: Blob, frame: IslandFrame, seen: () -> Float): Modifier {
     val glass = LocalGlass.current
     val pane = remember(glass, glass.blurs) { glass.pane() }
     val tint = cardTint(card)
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    return onPlaced { place[0] = it }.clip(RoundedCornerShape(frame.cardRadius)).drawBehind {
-        val at = place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero
-        glassBody(Extent(0f, 0f, size.width, size.height, frame.cardRadius), 1f, pane, tint, Light(blob.light - at, blob.lit.value))
+    return onPlaced { place[0] = it }.clip(RoundedCornerShape(frame.cardRadius)).drawWithCache {
+        val body = Extent(0f, 0f, size.width, size.height, frame.cardRadius)
+        val paint = GlassPaint(body, 1f, pane != null, tint)
+        onDrawBehind {
+            val lit = blob.lit.value
+            val light = if (lit > 0.01f) Light(blob.light - (place[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero), lit) else null
+            glassBody(body, 1f, pane, paint, light, seen())
+        }
     }
 }
 
 private fun faceStage(face: Face): Stage = when (face) {
     Face.None -> Stage.Hidden
-    is Face.Dot -> Stage.Dot
     is Face.Capsule -> Stage.Capsule
     is Face.Card -> Stage.Card
     is Face.Unlock -> Stage.Unlock
@@ -542,7 +575,6 @@ private fun goalOf(scene: Scene, face: Face, frame: IslandFrame, size: IntSize?)
     fun round(d: Float) = Goal(d, d, frame.centreY - d / 2f, d / 2f)
     return when (face) {
         Face.None -> round(frame.hole.size * Blob.REST)
-        is Face.Dot -> round(frame.dotSize)
         is Face.Unlock -> frame.scanTile().let { Goal(it.width, it.height, frame.capsuleTop, frame.scanRadius()) }
         is Face.Capsule -> size?.let {
             Goal(it.width.toFloat(), frame.capsuleHeight, frame.centreY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
@@ -613,7 +645,7 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
                 }
             }
             else -> if (from == Stage.Card) go(goal.width, goal.height, goal.top, goal.radius, ms(340), Middle, Return)
-            else go(goal.width, goal.height, goal.top, goal.radius, ms(300), Flow)
+            else go(goal.width, goal.height, goal.top, goal.radius, ms(340), Flow)
         }
     }
     // Only once it is inside the lens does it go out altogether
@@ -643,7 +675,6 @@ private fun FaceContent(
     val card = remember(shown) { Held() }.of(scene, shown)
     when (shown) {
         Face.None -> Unit
-        is Face.Dot -> if (card != null) DotFace(card, with(LocalDensity.current) { frame.dotSize.toDp() }, Modifier.centredAt(frame.centreX, frame.centreY))
         is Face.Capsule -> if (card != null) {
             CapsuleFace(card, frame, look.private, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
         }
@@ -682,14 +713,6 @@ private class HeldUnlock {
     }
 }
 
-/** A ring of the app's own colours around the lens: its picture, of which the lens leaves only the rim. */
-@Composable
-private fun DotFace(card: IslandNotification, size: Dp, modifier: Modifier) {
-    val picture = pictureOf(card)
-    if (picture != null) Picture(picture, size, modifier = modifier)
-    else Box(modifier.size(size).clip(CircleShape).background(signOf(card).color))
-}
-
 /** Measured free of the window's size, so a small window does not squeeze it. */
 private fun Modifier.centredAt(x: Float, y: Float) = layout { measurable, _ ->
     val p = measurable.measure(Constraints())
@@ -703,8 +726,9 @@ private fun Modifier.placedAt(x: Float, y: Float) = layout { measurable, _ ->
 
 // ---- touch
 
-private enum class Way { None, Push, Turn, Up, Down, Reveal }
+private enum class Way { None, In, Out, Turn, Up, Down }
 
+/** Nothing moves along with the finger: it is watched, and only once it leaves does the island act. */
 private fun Modifier.islandGestures(
     scope: CoroutineScope,
     blob: Blob,
@@ -724,7 +748,7 @@ private fun Modifier.islandGestures(
         if (onCard) {
             blob.light = down.position
             scope.launch { blob.lit.animateTo(1f, tween(130)) }
-            scope.launch { blob.press.animateTo(1f, spring(0.8f, 480f)) }
+            scope.launch { blob.press.animateTo(1f, tween(160, easing = Flow)) }
         }
         val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
         var way = Way.None
@@ -743,65 +767,43 @@ private fun Modifier.islandGestures(
                 if (change.isConsumed && way == Way.None) taken = true
                 moved = change.position - down.position
                 if (way == Way.None && !taken && moved.getDistance() > slop) {
-                    way = wayOf(stage, moved, side, world)
-                    // A swipe that leads nowhere moves nothing at all
+                    way = wayOf(stage, moved, side)
                     if (way == Way.None) taken = true
                 }
-                if (way != Way.None) {
-                    change.consume()
-                    when (way) {
-                        Way.Push -> {
-                            val reach = max(blob.width.value / 2f - at.lensGap / 2f, 24f * density)
-                            val p = ((-side * moved.x - slop) / reach).coerceIn(0f, 1f)
-                            scope.launch { blob.push.snapTo(p) }
-                        }
-                        Way.Turn -> scope.launch { blob.slide.snapTo(moved.x * 0.55f) }
-                        Way.Up -> if (stage == Stage.Card) scope.launch { blob.lift.snapTo(min(0f, moved.y + slop)) }
-                        else -> Unit
-                    }
-                }
+                if (way != Way.None) change.consume()
                 if (change.changedToUp() || !change.pressed) break
             }
         } finally {
             world.hold(false)
             if (onCard) {
                 scope.launch { blob.lit.animateTo(0f, tween(460)) }
-                scope.launch { blob.press.animateTo(0f, spring(0.5f, 340f)) }
+                scope.launch { blob.press.animateTo(0f, tween(260, easing = Flow)) }
             }
         }
         val speed = velocity.calculateVelocity()
         val fast = 420f * density
+        val left = if (moved.x < 0f) 1 else -1
+        val far = abs(moved.x) > 16f * density || abs(speed.x) > fast
+        // Flung back again: the user has thought better of it
+        val meant = far && !(abs(speed.x) > fast && moved.x * speed.x < 0f)
         when (way) {
             Way.None -> if (!taken && !last.isConsumed && moved.getDistance() <= slop) when (stage) {
                 Stage.Card -> scene().card?.let(world::openApp)
-                Stage.Hidden, Stage.Dot, Stage.Capsule -> {
+                Stage.Hidden, Stage.Capsule -> {
                     if (scene().stage != Stage.Hidden || scene().waiting) world.buzz(HapticKind.Expand)
                     world.tap()
                 }
                 Stage.Unlock -> Unit
             }
-            Way.Push -> if (blob.push.value > 0.38f || -side * speed.x > fast) {
+            Way.In -> if (meant && moved.x * side < 0f) {
                 world.buzz(HapticKind.Collapse)
-                world.hide()
-            } else scope.launch { blob.push.animateTo(0f, spring(0.7f, 420f)) }
-            Way.Turn -> {
-                val step = if (moved.x < 0f) 1 else -1
-                if (abs(moved.x) > 44f * density || abs(speed.x) > fast) {
-                    if (world.turn(step)) world.buzz(HapticKind.Swipe)
-                }
-                scope.launch { blob.slide.animateTo(0f, spring(0.85f, 420f)) }
+                world.inward(left)
             }
-            Way.Up -> {
-                if (stage == Stage.Card) {
-                    if (moved.y < -36f * density || speed.y < -fast) {
-                        world.buzz(HapticKind.Collapse)
-                        world.close()
-                    }
-                    scope.launch { blob.lift.animateTo(0f, spring(0.85f, 380f)) }
-                } else {
-                    world.buzz(HapticKind.Collapse)
-                    world.hide()
-                }
+            Way.Out -> if (meant && (stage == Stage.Hidden || moved.x * side > 0f) && world.outward(left)) world.buzz(HapticKind.Expand)
+            Way.Turn -> if (meant && world.turn(left)) world.buzz(HapticKind.Swipe)
+            Way.Up -> if (moved.y < -(if (stage == Stage.Card) 30f else 8f) * density || speed.y < -fast) {
+                world.buzz(HapticKind.Collapse)
+                if (stage == Stage.Card) world.close() else world.hide()
             }
             Way.Down -> if (moved.y > 14f * density || speed.y > fast) {
                 if (stage == Stage.Capsule) {
@@ -809,29 +811,16 @@ private fun Modifier.islandGestures(
                     world.tap()
                 } else world.openShade()
             }
-            Way.Reveal -> if (abs(moved.x) > 12f * density || abs(speed.x) > fast) {
-                world.buzz(HapticKind.Expand)
-                world.reveal()
-            }
         }
     }
 }
 
-private fun wayOf(stage: Stage, moved: Offset, side: Float, world: IslandWorld): Way {
+private fun wayOf(stage: Stage, moved: Offset, side: Float): Way {
     val sideways = abs(moved.x) > abs(moved.y) * 1.1f
     return when (stage) {
-        Stage.Capsule -> when {
-            sideways && moved.x * side < 0f -> Way.Push
-            sideways -> if (world.canTurn()) Way.Turn else Way.None
-            moved.y < 0f -> Way.Up
-            else -> Way.Down
-        }
-        Stage.Card -> when {
-            sideways -> if (world.canTurn()) Way.Turn else Way.None
-            moved.y < 0f -> Way.Up
-            else -> Way.None
-        }
-        Stage.Hidden, Stage.Dot -> if (sideways) Way.Reveal else if (moved.y > 0f) Way.Down else Way.None
+        Stage.Capsule -> if (sideways) (if (moved.x * side < 0f) Way.In else Way.Out) else if (moved.y < 0f) Way.Up else Way.Down
+        Stage.Card -> if (sideways) Way.Turn else if (moved.y < 0f) Way.Up else Way.None
+        Stage.Hidden -> if (sideways) Way.Out else if (moved.y > 0f) Way.Down else Way.None
         Stage.Unlock -> Way.None
     }
 }

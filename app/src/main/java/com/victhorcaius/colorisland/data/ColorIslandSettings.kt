@@ -27,8 +27,6 @@ data class ColorIslandSettings(
     /** Auto-hide is off: nothing leaves the island by itself. */
     val idleTimeoutNever: Boolean = false,
     val idleTimeoutMs: Int = 5_000,
-    /** What was put away stays as a ring around the lens. */
-    val colorOsDot: Boolean = true,
     val animSpeedPortrait: String = AnimationSpeed.ID_NORMAL,
     val hapticStrength: String = HapticStrength.ID_NORMAL,
 
