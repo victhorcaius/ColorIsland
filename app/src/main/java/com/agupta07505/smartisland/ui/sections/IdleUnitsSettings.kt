@@ -1,0 +1,90 @@
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ */
+
+package com.agupta07505.smartisland.ui.sections
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.agupta07505.smartisland.R
+import com.agupta07505.smartisland.data.SmartIslandSettings
+import com.agupta07505.smartisland.data.SmartIslandSettingsRepository
+import com.agupta07505.smartisland.model.IdleWidgets
+import com.agupta07505.smartisland.ui.SettingsCard
+import com.agupta07505.smartisland.ui.SettingsGroupTitle
+import com.agupta07505.smartisland.ui.components.SegmentedOptionBar
+import com.agupta07505.smartisland.ui.search.searchAnchor
+import kotlinx.coroutines.launch
+
+/**
+ * Temperature (Auto, °C, °F) and wind speed (Auto, km/h, m/s, mph, kn), Auto follows the phone's region
+ * Always visible so the choice does not hide behind the Weather widget
+ */
+@Composable
+internal fun IdleUnitsCard(settings: SmartIslandSettings, repository: SmartIslandSettingsRepository) {
+    val scope = rememberCoroutineScope()
+    SettingsCard(modifier = Modifier.searchAnchor("idle.units")) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SettingsGroupTitle(
+                text = stringResource(R.string.idle_units_title),
+                description = stringResource(R.string.idle_units_note)
+            )
+            UnitChoices(
+                title = stringResource(R.string.idle_widgets_unit_title),
+                options = listOf(
+                    IdleWidgets.UNIT_AUTO to stringResource(R.string.idle_widgets_unit_auto),
+                    IdleWidgets.UNIT_CELSIUS to stringResource(R.string.idle_widgets_unit_c),
+                    IdleWidgets.UNIT_FAHRENHEIT to stringResource(R.string.idle_widgets_unit_f)
+                ),
+                selected = settings.idleWidgetTempUnit,
+                onSelect = { id -> scope.launch { repository.setIdleWidgetTempUnit(id) } }
+            )
+            UnitChoices(
+                title = stringResource(R.string.idle_units_wind_title),
+                options = listOf(
+                    IdleWidgets.UNIT_AUTO to stringResource(R.string.idle_widgets_unit_auto),
+                    IdleWidgets.WIND_KMH to stringResource(R.string.idle_units_wind_kmh),
+                    IdleWidgets.WIND_MS to stringResource(R.string.idle_units_wind_ms),
+                    IdleWidgets.WIND_MPH to stringResource(R.string.idle_units_wind_mph),
+                    IdleWidgets.WIND_KN to stringResource(R.string.idle_units_wind_kn)
+                ),
+                selected = settings.idleWidgetWindUnit,
+                onSelect = { id -> scope.launch { repository.setIdleWidgetWindUnit(id) } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnitChoices(
+    title: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        SegmentedOptionBar(
+            options = options,
+            selected = selected,
+            onSelect = onSelect
+        )
+    }
+}
