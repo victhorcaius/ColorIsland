@@ -114,12 +114,14 @@ class CardActions(private val context: Context, private val repository: INotific
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
-    /** Opens what the card is about. False when it stands for nothing that can be opened. */
-    fun openApp(card: IslandNotification): Boolean {
+    /** Whether [openApp] has anything to open. */
+    fun opensSomething(card: IslandNotification): Boolean = card.contentIntent != null || card.mode != IslandMode.Flashlight
+
+    /** Opens what the card is about. Blocking: the system answers only when it has begun to start the app. */
+    fun openApp(card: IslandNotification) {
         val opened = card.contentIntent?.let { sendIntentWithOptions(context, it) } ?: settingsFor(card)
         // The app takes its own notification away; a message the user has just opened need not wait for that
         if (opened && card.mode == IslandMode.Notification) repository.removeNotificationsForPackage(card.packageName)
-        return opened
     }
 
     private fun settingsFor(card: IslandNotification): Boolean {

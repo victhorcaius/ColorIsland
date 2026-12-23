@@ -99,6 +99,7 @@ internal fun AppRoot(repository: ColorIslandSettingsRepository, notifications: I
     val module by ModuleLink.status.collectAsStateWithLifecycle()
     var missing by remember { mutableStateOf(IslandGrants.missing(context)) }
     var done by remember { mutableStateOf(SetupMemory.done(context)) }
+    var notesRead by remember { mutableStateOf(SetupMemory.notesRead(context)) }
     val gate = Gate(remember { PhoneCheck.fits() }, root, module, missing, done)
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -124,31 +125,41 @@ internal fun AppRoot(repository: ColorIslandSettingsRepository, notifications: I
         Box(Modifier.fillMaxSize()) {
             GlassLight()
             AnimatedContent(
-                gate.open && done,
+                if (!gate.open || !done) Room.Setup else if (!notesRead) Room.Notes else Room.Main,
                 transitionSpec = {
                     (fadeIn(tween(320, 90)) + scaleIn(tween(320, 90), 0.97f)) togetherWith fadeOut(tween(160))
                 },
                 label = "gate"
-            ) { inside ->
-                if (inside) {
-                    MainScreen(repository, notifications, settings, gate, onSetup = { done = false })
-                } else {
-                    val scope = rememberCoroutineScope()
-                    SetupScreen(
-                        gate = gate,
-                        onChecked = { missing = IslandGrants.missing(context) },
-                        onEnter = {
-                            val first = !SetupMemory.done(context)
-                            SetupMemory.setDone(context)
-                            done = true
-                            if (first) scope.launch { repository.setEnabled(true) }
-                        }
-                    )
+            ) { room ->
+                when (room) {
+                    Room.Main -> MainScreen(repository, notifications, settings, gate, onSetup = { done = false })
+                    Room.Notes -> NotesScreen {
+                        SetupMemory.setNotesRead(context, true)
+                        notesRead = true
+                    }
+                    Room.Setup -> {
+                        val scope = rememberCoroutineScope()
+                        SetupScreen(
+                            gate = gate,
+                            onChecked = { missing = IslandGrants.missing(context) },
+                            onEnter = {
+                                val first = !SetupMemory.done(context)
+                                SetupMemory.setDone(context)
+                                // Every setup ends with the notes
+                                SetupMemory.setNotesRead(context, false)
+                                notesRead = false
+                                done = true
+                                if (first) scope.launch { repository.setEnabled(true) }
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 }
+
+private enum class Room { Setup, Notes, Main }
 
 /** A small reminder above the tab bar. It waits to be answered and never stands in the way. */
 @Composable

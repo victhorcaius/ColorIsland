@@ -40,10 +40,15 @@ data class Scene(
     val whole: Boolean = false,
     /** Which way the last switch went: -1, 0 (none) or 1. */
     val turn: Int = 0,
-    /** Something was put away behind the hole, a swipe there brings it back. */
-    val waiting: Boolean = false,
+    /** Put away behind the hole: what a tap or a swipe there brings back, the one that would show first at the beginning. */
+    val behind: List<IslandNotification> = emptyList(),
     val unlock: UnlockScan.State? = null
-)
+) {
+    val waiting: Boolean get() = behind.isNotEmpty()
+}
+
+/** What a swipe to the side has led to. */
+enum class Swiped { Nowhere, ToAnother, Away, Back }
 
 data class BrainRules(
     val autoHide: Boolean = true,
@@ -74,8 +79,12 @@ class IslandBrain(private val scope: CoroutineScope) {
     private val away = HashSet<String>()
     private var focus: String? = null
 
-    /** What the user has swiped into the lens one after the other, the last one at the end. Swiping out brings them back. */
-    private val passed = ArrayList<String>()
+    /** The groups side by side, as on a strip. Nobody changes places while they are there, so a swipe back finds the same one. */
+    private val strip = ArrayList<String>()
+
+    /** The group whose app the user has just opened. It is about to go, so it does not show up again in between. */
+    private var opened: String? = null
+    private var openedJob: Job? = null
 
     /** What was shown when everything was put away. */
     private var left: String? = null
@@ -99,14 +108,16 @@ class IslandBrain(private val scope: CoroutineScope) {
         cards = list
         val keys = list.mapTo(HashSet()) { it.key }
         away.retainAll(keys)
-        val names = list.mapTo(HashSet()) { it.group }
-        passed.retainAll(names)
+        val groups = list.mapTo(LinkedHashSet()) { it.group }
+        strip.retainAll(groups)
+        // What is new stands in front of the rest
+        strip.addAll(0, groups - strip.toSet())
         var changed = false
         for (card in list) {
             val old = before[card.key]
             if (old != null && !isNews(old, card)) continue
             away.remove(card.key)
-            passed.remove(card.group)
+            if (old != null && card.group == opened) opened = null
             // The newest event is the one to look at, but it does not push a call or an open card aside
             if (known || focus == null) if (mayTakeOver(card)) focus = card.key
             changed = true
@@ -188,37 +199,25 @@ class IslandBrain(private val scope: CoroutineScope) {
     }
 
     /**
-     * Swipe into the camera: another app's event takes the place, the next one when the finger went left ([way] 1), the one
-     * before when it went right (-1). Once all of them have had their turn everything waits behind the lens.
+     * A swipe along the strip, [way] is 1 when the finger went left and -1 when it went right. Back again leads to the one
+     * before. Beyond the last one on either side everything goes behind the lens, and a swipe there brings it back.
      */
-    fun inward(way: Int) {
-        val now = current() ?: return
-        passed.remove(now.group)
-        passed += now.group
+    fun swipe(way: Int): Swiped {
+        if (covered || typing || unlock != null) return Swiped.Nowhere
+        val now = current() ?: return if (reveal()) Swiped.Back else Swiped.Nowhere
         val groups = groups()
-        val at = groups.indexOfFirst { it.first().group == now.group }
-        val next = (1 until groups.size).map { groups[(at + it * way).mod(groups.size)] }.firstOrNull { it.first().group !in passed }
-        if (next == null) return hide()
+        val next = groups.getOrNull(groups.indexOfFirst { it.first().group == now.group } + way)
+        if (next == null) {
+            if (cards.all { it.mustStay() || it.key in away }) return Swiped.Nowhere
+            hide()
+            return Swiped.Away
+        }
         focus = next.first().key
         turn = way
+        if (open) openedByUser = true
         publish()
         restartTimers()
-    }
-
-    /** Swipe out of the camera: brings back what went in last. False when nothing did, and then nothing moves. */
-    fun outward(way: Int): Boolean {
-        if (covered) return false
-        val now = current() ?: return reveal()
-        val back = generateSequence { passed.removeLastOrNull() }.firstOrNull { it != now.group }
-            ?: cards.filter { it.key in away && it.group != now.group }.let { list -> list.firstOrNull { it.key == left } ?: list.firstOrNull() }?.group
-            ?: return false
-        val group = cards.filter { it.group == back }
-        away.removeAll(group.mapTo(HashSet()) { it.key })
-        focus = group.first().key
-        turn = way
-        publish()
-        restartTimers()
-        return true
+        return Swiped.ToAnother
     }
 
     /** Everything that waits behind the lens is there again, beginning with what was seen last. */
@@ -241,24 +240,32 @@ class IslandBrain(private val scope: CoroutineScope) {
         restartTimers()
     }
 
+    /**
+     * The user opens the app [key] belongs to. The card goes behind the lens in one movement, or the next event takes its
+     * place. Should its app not take the event away it is back after a moment.
+     */
+    fun leave(key: String) {
+        opened = cards.firstOrNull { it.key == key }?.group
+        shut()
+        turn = 0
+        // Whoever takes the place keeps it
+        focus = current()?.key
+        publish()
+        restartTimers()
+        openedJob?.cancel()
+        openedJob = scope.launch {
+            delay(OPENED_MS)
+            opened = null
+            publish()
+            restartTimers()
+        }
+    }
+
     fun close() {
         if (!open) return
         shut()
         publish()
         restartTimers()
-    }
-
-    /** The next app's event, [step] is 1 or -1. False when there is no other, and then nothing moves. */
-    fun turn(step: Int): Boolean {
-        val groups = groups()
-        if (groups.size < 2) return false
-        val now = groups.indexOfFirst { group -> group.any { it.key == current()?.key } }.coerceAtLeast(0)
-        focus = groups[(now + step).mod(groups.size)].first().key
-        turn = step
-        if (open) openedByUser = true
-        publish()
-        restartTimers()
-        return true
     }
 
     // ---- inside
@@ -278,22 +285,21 @@ class IslandBrain(private val scope: CoroutineScope) {
 
     private fun bringBack() {
         away.clear()
-        val card = cards.firstOrNull { it.key == left }
-        focus = card?.key
-        passed.remove(card?.group)
+        focus = left?.takeIf { key -> cards.any { it.key == key } }
         turn = 0
     }
 
-    private fun shown(): List<IslandNotification> = cards.filter { it.key !in away }
+    private fun shown(): List<IslandNotification> = cards.filter { it.key !in away && it.group != opened }
 
     private fun current(): IslandNotification? = shown().let { list -> list.firstOrNull { it.key == focus } ?: list.firstOrNull() }
 
-    /** One group for each app that sends messages, one for each of the other events. Newest first inside. */
-    private fun groups(): List<List<IslandNotification>> =
-        shown().groupBy { it.group }.values.toList()
+    /** One group for each app that sends messages, one for each of the other events, in their order on the strip. */
+    private fun groups(of: List<IslandNotification> = shown()): List<List<IslandNotification>> =
+        of.groupBy { it.group }.entries.sortedBy { strip.indexOf(it.key) }.map { it.value }
 
-    private fun othersThan(now: IslandNotification): List<IslandNotification> {
-        val groups = groups()
+    /** The first events of all other groups: those after it, then those before it. */
+    private fun othersThan(now: IslandNotification, of: List<IslandNotification> = shown()): List<IslandNotification> {
+        val groups = groups(of)
         val at = groups.indexOfFirst { group -> group.any { it.key == now.key } }
         return (1 until groups.size).map { groups[(at + it).mod(groups.size)].first() }
     }
@@ -307,16 +313,18 @@ class IslandBrain(private val scope: CoroutineScope) {
     private fun publish() {
         val now = current()
         if (now == null) shut()
-        val waiting = cards.filter { it.key in away }
         _scene.value = when {
             unlock != null -> Scene(Stage.Unlock, unlock = unlock)
             covered -> Scene(Stage.Hidden)
             now != null -> Scene(
                 if (open) Stage.Card else Stage.Capsule, now, others = othersThan(now), whole = open && openedByUser,
-                turn = turn, waiting = waiting.isNotEmpty()
+                turn = turn
             )
-            waiting.isEmpty() -> Scene(Stage.Hidden)
-            else -> Scene(Stage.Hidden, waiting = true)
+            else -> {
+                val waiting = cards.filter { it.key in away }
+                val first = waiting.firstOrNull { it.key == left } ?: waiting.firstOrNull()
+                Scene(Stage.Hidden, behind = if (first == null) emptyList() else listOf(first) + othersThan(first, waiting))
+            }
         }
     }
 
@@ -351,6 +359,9 @@ class IslandBrain(private val scope: CoroutineScope) {
     companion object {
         /** A card that opened by itself closes again after this. */
         const val OPEN_MS = 5_000L
+
+        /** An app that has been opened from its card has this long to take the event away. */
+        const val OPENED_MS = 2_500L
 
         /** A card the user opened and then left alone, with auto-hide on. */
         const val READ_MS = 15_000L

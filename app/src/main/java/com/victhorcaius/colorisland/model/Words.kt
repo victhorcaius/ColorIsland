@@ -12,7 +12,7 @@ package com.victhorcaius.colorisland.model
 import java.util.Locale
 
 /**
- * A short text of a card, in the language the app shows: English when that is chosen, Vietnamese otherwise. For texts
+ * A short text of a card, in the language the app was set to: Vietnamese when that is chosen, English otherwise. For texts
  * that are made where no resources are at hand; everything else is in res/values
  */
-internal fun say(vi: String, en: String): String = if (Locale.getDefault().language == "en") en else vi
+internal fun say(vi: String, en: String): String = if (Locale.getDefault().language == "vi") vi else en

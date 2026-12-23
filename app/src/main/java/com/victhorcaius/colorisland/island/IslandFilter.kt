@@ -43,6 +43,10 @@ object IslandFilter {
             card.mode == IslandMode.IncomingCall && !card.isCallRinging && !card.isCallConnecting
     }
 
+    /** Whether [card] goes once its app is in front: a message because it was read, the rest because the app shows it. */
+    fun goesWithItsApp(card: IslandNotification): Boolean =
+        card.contentIntent != null && (card.mode == IslandMode.Notification || inOwnApp(card, card.packageName))
+
     fun opens(card: IslandNotification, settings: ColorIslandSettings): Boolean {
         val event = IslandEvent.forNotification(card) ?: return false
         if (card.mode == IslandMode.IncomingCall) return card.isCallRinging

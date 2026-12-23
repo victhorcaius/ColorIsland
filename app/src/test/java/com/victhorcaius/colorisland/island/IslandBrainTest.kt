@@ -78,7 +78,7 @@ class IslandBrainTest {
     @Test
     fun `with auto-hide on it goes behind the lens and leaves nothing to be seen`() = brain(BrainRules(hideAfterMs = 3_000L)) { b ->
         b.show(listOf(song, card("chat")))
-        b.inward(1)
+        b.swipe(1)
         val last = b.key
         pass(2_990L)
         assertEquals(Stage.Capsule, b.stage)
@@ -86,7 +86,9 @@ class IslandBrainTest {
         assertEquals(Stage.Hidden, b.stage)
         assertNull(b.scene.value.card)
         assertTrue("it can still be brought back", b.scene.value.waiting)
-        assertTrue(b.outward(1))
+        assertEquals("what a tap will open is known", last, b.scene.value.behind.first().key)
+        assertEquals(2, b.scene.value.behind.size)
+        assertEquals(Swiped.Back, b.swipe(1))
         assertEquals(Stage.Capsule, b.stage)
         assertEquals("with what was seen last", last, b.key)
     }
@@ -101,115 +103,137 @@ class IslandBrainTest {
     }
 
     @Test
-    fun `without another app a turn does nothing`() = brain(BrainRules(autoHide = false)) { b ->
-        b.show(listOf(song))
-        val before = b.scene.value
-        assertFalse(b.turn(1))
-        assertFalse(b.turn(-1))
-        assertFalse(b.outward(1))
-        assertFalse(b.outward(-1))
-        assertEquals(before, b.scene.value)
+    fun `a swipe leads to the next one and back to the very same one`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat"), card("mail")))
+        val strip = arrayListOf(b.key)
+        assertEquals(Swiped.ToAnother, b.swipe(1)); strip += b.key
+        assertEquals(Swiped.ToAnother, b.swipe(1)); strip += b.key
+        assertEquals(setOf("song", "chat", "mail"), strip.toSet())
+        assertEquals(1, b.scene.value.turn)
+        assertEquals(Swiped.ToAnother, b.swipe(-1))
+        assertEquals(strip[1], b.key)
+        assertEquals(Swiped.ToAnother, b.swipe(-1))
+        assertEquals(strip[0], b.key)
+        assertEquals(-1, b.scene.value.turn)
+        assertEquals("both others are still there", 2, b.scene.value.others.size)
+    }
+
+    @Test
+    fun `past the end of either side it hides and a swipe brings the same one back`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat")))
+        val first = b.key
+        assertEquals(Swiped.Away, b.swipe(-1))
+        assertEquals(Stage.Hidden, b.stage)
+        assertTrue(b.scene.value.waiting)
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals(first, b.key)
+        b.swipe(1)
+        val last = b.key
+        assertTrue(last != first)
+        assertEquals(Swiped.Away, b.swipe(1))
+        assertEquals(Swiped.Back, b.swipe(-1))
+        assertEquals("the one that was there", last, b.key)
+        assertEquals(Swiped.ToAnother, b.swipe(-1))
+        assertEquals(first, b.key)
+    }
+
+    @Test
+    fun `alone it hides with a swipe to either side`() = brain(BrainRules(autoHide = false)) { b ->
         // Two messages of the same app are one thing, too
         b.show(listOf(card("a1", app = "chat"), card("a2", app = "chat")))
-        assertFalse(b.turn(1))
-        assertFalse(b.outward(1))
         assertTrue(b.scene.value.others.isEmpty())
-    }
-
-    @Test
-    fun `turning goes round all apps and back`() = brain(BrainRules(autoHide = false)) { b ->
-        b.show(listOf(song, card("chat"), card("mail")))
-        val seen = List(3) { b.key.also { b.turn(1) } }
-        assertEquals(setOf("song", "chat", "mail"), seen.toSet())
-        assertEquals("round once", seen[0], b.key)
-        b.turn(-1)
-        assertEquals(seen[2], b.key)
-        assertEquals(2, b.scene.value.others.size)
-    }
-
-    @Test
-    fun `swiping in goes through all apps before it hides, swiping out goes the same way back`() = brain(BrainRules(autoHide = false)) { b ->
-        b.show(listOf(song, card("chat"), card("mail")))
-        val seen = ArrayList<String?>()
-        repeat(3) {
+        for (way in listOf(1, -1)) {
+            assertEquals(Swiped.Away, b.swipe(way))
+            pass(3_600_000L)
+            assertEquals(Stage.Hidden, b.stage)
+            assertEquals(Swiped.Back, b.swipe(way))
             assertEquals(Stage.Capsule, b.stage)
-            seen += b.key
-            b.inward(1)
         }
-        assertEquals(setOf("song", "chat", "mail"), seen.toSet())
-        assertEquals("only after the last one", Stage.Hidden, b.stage)
-        assertTrue(b.scene.value.waiting)
-        val back = ArrayList<String?>()
-        repeat(3) {
-            assertTrue(b.outward(-1))
-            assertEquals(Stage.Capsule, b.stage)
-            back += b.key
-        }
-        assertEquals(seen.reversed(), back)
-        assertFalse("nothing before the first", b.outward(-1))
-        assertEquals(seen[0], b.key)
-        b.inward(1)
-        assertEquals("and in again", seen[1], b.key)
     }
 
     @Test
-    fun `from the other side it begins with the one before`() = brain(BrainRules(autoHide = false)) { b ->
+    fun `nobody changes places while events are updated`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat"), card("mail")))
         val first = b.key
-        b.turn(-1)
-        val before = b.key
-        b.turn(1)
+        b.swipe(1)
+        val second = b.key
+        // The list comes in another order, the song has moved on
+        b.show(listOf(card("mail"), card("chat"), song.copy(mediaPositionMs = 9_000L)))
+        assertEquals(second, b.key)
+        b.swipe(-1)
         assertEquals(first, b.key)
-        b.inward(-1)
-        assertEquals(before, b.key)
-        b.inward(-1)
-        assertEquals(Stage.Capsule, b.stage)
-        b.inward(-1)
-        assertEquals(Stage.Hidden, b.stage)
+        // What is new stands in front
+        b.show(listOf(card("mail"), card("chat"), song, card("sms")))
+        assertEquals("sms", b.key)
+        b.swipe(1)
+        assertEquals(first, b.key)
+        // One in the middle ends
+        b.show(listOf(song, card("sms"), card("mail"), card("chat")).filter { it.key != second })
+        b.swipe(1)
+        assertTrue(b.key != second && b.key != first && b.key != "sms")
     }
 
     @Test
-    fun `with one app a swipe in hides at once`() = brain(BrainRules(autoHide = false)) { b ->
-        b.show(listOf(song))
-        b.inward(1)
-        assertEquals(Stage.Hidden, b.stage)
-        pass(3_600_000L)
-        assertEquals(Stage.Hidden, b.stage)
-        assertTrue(b.outward(1))
-        assertEquals("song", b.key)
-        assertFalse(b.outward(1))
-    }
-
-    @Test
-    fun `an app that ends or has news does not disturb the way back`() = brain(BrainRules(autoHide = false)) { b ->
-        b.show(listOf(song, card("chat"), card("mail")))
-        repeat(3) { b.inward(1) }
+    fun `an open card follows the same rule`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat")))
+        b.tap()
+        val first = b.key
+        b.swipe(1)
+        assertEquals(Stage.Card, b.stage)
+        b.swipe(-1)
+        assertEquals(first, b.key)
+        b.typing(true)
+        assertEquals("a half written reply stays", Swiped.Nowhere, b.swipe(1))
+        b.typing(false)
+        assertEquals(Swiped.Away, b.swipe(-1))
         assertEquals(Stage.Hidden, b.stage)
-        b.show(listOf(song, card("chat", at = 2L)))
-        assertEquals("a new message comes out", "chat", b.key)
-        assertTrue(b.outward(1))
-        assertEquals("the rest is still behind the lens", "song", b.key)
-        assertFalse(b.outward(1))
-        b.show(emptyList())
-        assertEquals(Stage.Hidden, b.stage)
-        assertFalse(b.scene.value.waiting)
-        assertFalse(b.outward(1))
+        b.tap()
+        assertEquals("a tap opens at once", Stage.Card, b.stage)
+        assertTrue(b.scene.value.whole)
+        assertEquals(first, b.key)
     }
 
     @Test
-    fun `swiping out fetches what was put away all at once, too`() = brain(BrainRules(autoHide = false)) { b ->
+    fun `a new message comes out alone, a swipe back brings all`() = brain(BrainRules(autoHide = false)) { b ->
         b.show(listOf(song, card("chat")))
         b.hide()
         b.show(listOf(song, card("chat"), card("mail")))
         assertEquals("mail", b.key)
-        assertTrue(b.outward(1))
-        val second = b.key
-        assertTrue(second != "mail")
-        assertTrue(b.outward(1))
-        assertTrue(b.key != "mail" && b.key != second)
-        assertEquals("all three are there again", 2, b.scene.value.others.size)
+        assertTrue(b.scene.value.others.isEmpty())
+        assertEquals(Swiped.Away, b.swipe(1))
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals("mail", b.key)
+        assertEquals(2, b.scene.value.others.size)
+    }
+
+    @Test
+    fun `an app opened from its card takes the card along in one movement`() = brain(BrainRules(autoHide = false)) { b ->
+        val stages = ArrayList<Stage>()
+        b.show(listOf(card("chat")))
+        b.tap()
+        b.leave("chat")
+        stages += b.stage
+        // The app takes its message away a little later
+        b.show(emptyList())
+        stages += b.stage
+        pass(IslandBrain.OPENED_MS + 1)
+        stages += b.stage
+        assertEquals("straight behind the lens, no capsule in between", setOf(Stage.Hidden), stages.toSet())
         assertFalse(b.scene.value.waiting)
+    }
+
+    @Test
+    fun `the next event follows an opened one, and what its app leaves there comes back`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat")))
+        while (b.key != "song") b.swipe(1).also { if (it == Swiped.Away) b.reveal() }
+        b.tap()
+        b.leave("song")
+        assertEquals(Stage.Capsule, b.stage)
+        assertEquals("chat", b.key)
+        assertTrue(b.scene.value.others.isEmpty())
+        pass(IslandBrain.OPENED_MS + 1)
+        assertEquals("nobody took the song away", 1, b.scene.value.others.size)
+        assertEquals("chat", b.key)
     }
 
     @Test
@@ -239,6 +263,7 @@ class IslandBrainTest {
         b.hide()
         assertEquals("call", b.key)
         assertEquals(Stage.Capsule, b.stage)
+        assertEquals(Swiped.Nowhere, b.swipe(1))
         b.show(listOf(song, ringing, card("chat")))
         b.open("chat")
         assertEquals("a message does not push it aside", "call", b.key)

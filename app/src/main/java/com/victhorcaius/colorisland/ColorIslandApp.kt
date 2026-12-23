@@ -11,18 +11,19 @@ import android.app.Application
 import android.os.Build
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.ListenerCare
+import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.DoNotDisturbState
-import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.ModuleLink
+import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.quietly
 import dagger.hilt.android.HiltAndroidApp
+import java.lang.reflect.Method
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.lsposed.hiddenapibypass.HiddenApiBypass
-import java.lang.reflect.Method
-import javax.inject.Inject
 
 @HiltAndroidApp
 class ColorIslandApp : Application() {
@@ -36,6 +37,7 @@ class ColorIslandApp : Application() {
         if (getProcessName() != packageName) return
         // A process the system restarted keeps recording from its first line, before settings load
         AppLogRecorder.restore(this)
+        AppLanguage.start(this)
         RootShell.init(this)
         DoNotDisturbState.init(this)
         installCrashLogger()

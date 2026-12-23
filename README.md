@@ -1,20 +1,80 @@
-# ColorIsland 1.2
+# ColorIsland
 
-Đảo thông báo cho ColorOS 15 (Android 15), cần root (KernelSU) và LSPosed/Vector. Bản fork của Smart Island, giấy phép GNU GPL v3
-(xem `NOTICE.md` và `LICENSE`).
+*[Tiếng Việt](README.vi.md)*
 
-## Build
+An island around the front camera for **ColorOS 15**, made to look and move like the one ColorOS has itself, but for the
+notifications of every app. It needs root and an LSPosed framework, and works like a module: once set up it is always there.
 
-    sh app/src/main/native/build.sh        # chỉ khi sửa ciroot.c, cần clang và lld
+> **This is a fork of [Smart Island](https://github.com/agupta07505/SmartIsland) by Animesh Gupta, reworked by vibe
+> coding.** The changes were written with an AI assistant, directed and tried out on one phone by me. It is a hobby project
+> without any warranty and has nothing to do with OPPO or with the author of Smart Island. Please do not report problems of
+> this fork to him.
+
+![The island: capsule, open card, several cards](docs/island.webp)
+
+<sub>Drawn by the app itself on a sample wallpaper.</sub>
+
+## What it does
+
+- Capsule at the camera for messages, music from any app, calls, timers, recordings, navigation, downloads, charging and
+  more. Tap it and it opens into a glass card with the buttons of the app
+- Swipe left or right for the next notification and back again for the one before. Past the last one the island goes
+  completely behind the camera, so nothing burns in
+- Turns off the island and the Live Alerts of ColorOS while it runs, and hides status bar icons that would be behind it
+- Animation for face and fingerprint unlock
+- Not on the always-on display, and away while a video or a game fills the screen
+- Hides by itself after a time you choose, or never
+- English and Vietnamese
+
+## What you need
+
+| | |
+|---|---|
+| System | ColorOS 15 (Android 15). On anything else the setup stops |
+| Root | KernelSU; Magisk and APatch are looked for, too |
+| Module | LSPosed or a fork of it such as Vector |
+
+Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones with ColorOS 15 may work, nobody has tried yet.
+
+## Installation
+
+1. Install the APK from [Releases](https://github.com/victhorcaius/ColorIsland/releases) and open it.
+2. Choose your language, then allow root for ColorIsland in KernelSU.
+3. Switch the module on in LSPosed/Vector with both scopes, **System Framework** and **System UI**, and restart the phone.
+4. Open the app again. It grants itself all permissions and is ready.
+
+Without the module the island works as well, but the one of ColorOS and the icons behind yours stay visible.
+
+**To uninstall**, use *System → Uninstall ColorIsland* inside the app. That way everything is cleaned up properly.
+
+**Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
+update is installed only if it is signed with the same key as the app you have.
+
+![Setup, notes and settings](docs/app.webp)
+
+## Building it yourself
+
+You need JDK 21 and the Android SDK 36.
+
     export SIGNING_STORE_FILE=... SIGNING_STORE_PASSWORD=... SIGNING_KEY_ALIAS=... SIGNING_KEY_PASSWORD=...
     bash gradlew :app:assembleRelease
 
-## Các phần chính
+`sh app/src/main/native/build.sh` is only needed after a change to `ciroot.c` (clang and lld). The tests run with
+`bash gradlew :app:testDebugUnitTest`.
 
-- `island/IslandBrain.kt`: đảo hiện gì, lúc nào; `Hole.kt`: vị trí camera và kích thước; `IslandView.kt`: hình, chuyển động, cử chỉ
-- `island/CapsuleFace.kt`, `CardFace.kt`, `UnlockFace.kt`: viên nhỏ, thẻ, hiệu ứng khuôn mặt và vân tay
-- `service/ColorIslandOverlayService.kt`, `IslandWindow.kt`: cửa sổ của đảo; `MusicFeed.kt`: nhạc từ mọi app
-- `service/ListenerCare.kt`: giữ cho thông báo luôn tới, kể cả khi ColorOS không nối dịch vụ đọc thông báo
-- `ui/app`: màn hình thiết lập và 3 thẻ cài đặt
-- `util/RootShell.kt`, `RootLauncher.kt`, `RootProbe.kt`, `native/ciroot.c`: tìm quyền root; `util/IslandGrants.kt`: cấp quyền
-- `xposed/`: phần chạy trong System UI và system_server
+Where things are, below `app/src/main/java/com/victhorcaius/colorisland`:
+
+| Folder | What is in it |
+|---|---|
+| `island/` | the island: what it shows and when (`IslandBrain`), shape, movement and touch (`IslandView`), capsule, cards, unlock |
+| `service/` | the overlay window, reading notifications and music |
+| `ui/app/` | setup and settings |
+| `util/` | root, permissions, updates, reading what notifications contain |
+| `xposed/` | the part that runs inside System UI and the system server |
+
+## Licence and thanks
+
+GNU General Public License v3, like the original; see [LICENSE](LICENSE). Smart Island is © 2026 Animesh Gupta, and the
+notices at the top of the files are his. [NOTICE.md](NOTICE.md) says what was changed.
+
+ColorOS, OPPO and Android are trademarks of their owners. No code or pictures of ColorOS are part of this project.

@@ -9,6 +9,7 @@
 
 package com.victhorcaius.colorisland.ui.app
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,8 +37,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -47,6 +50,8 @@ import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.ListenerCare
+import com.victhorcaius.colorisland.util.AppLanguage
+import com.victhorcaius.colorisland.util.AppUpdates
 import com.victhorcaius.colorisland.util.NeighbourApps
 import com.victhorcaius.colorisland.util.RestartHint
 import kotlinx.coroutines.delay
@@ -104,7 +109,7 @@ internal fun SystemTab(
             ),
             path != ListenerCare.Path.None
         )
-        LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onSetup)
+        LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onClick = onSetup)
     }
 
     Group(stringResource(R.string.coloros_title)) {
@@ -128,7 +133,7 @@ internal fun SystemTab(
             stringResource(R.string.fullscreen), settings.hideInFullscreen,
             { on -> save { repository.setHideInFullscreen(on) } }, note = stringResource(R.string.fullscreen_note)
         )
-        LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onRestart)
+        LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onClick = onRestart)
     }
 
     Group(stringResource(R.string.look_title)) {
@@ -141,26 +146,27 @@ internal fun SystemTab(
         )
     }
 
+    LanguageGroup()
+
     Group(stringResource(R.string.about_title)) {
         PlainRow("ColorIsland ${BuildConfig.VERSION_NAME}", stringResource(R.string.about_for), Icons.Rounded.Layers)
         PlainRow(stringResource(R.string.about_fork), stringResource(R.string.about_copyright), Icons.Rounded.Info)
+        UpdateRow()
+        ChangelogRow()
         LinkRow(stringResource(if (copied) R.string.copied else R.string.copy_state), Icons.Rounded.ContentCopy) {
             copyText(context, statusText(context, gate, settings))
             copied = true
             scope.launch { delay(2_000L); copied = false }
         }
-        LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, tint = c.bad) {
+        LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_note), tint = c.bad) {
             scope.launch {
                 // Off first: ColorOS has its own island and icons back before the app goes
                 repository.setEnabled(false)
+                AppUpdates.cleanUp(context)
                 delay(400L)
                 NeighbourApps.askToUninstall(context, context.packageName)
             }
         }
-        Text(
-            stringResource(R.string.uninstall_note), style = AppType.note, color = c.inkSoft,
-            modifier = Modifier.padding(bottom = 4.dp)
-        )
     }
 }
 
@@ -172,14 +178,31 @@ private fun State(icon: ImageVector, title: Int, note: String, good: Boolean) {
     }
 }
 
+/** A row that does something or, with [open], shows more below it. */
 @Composable
-private fun LinkRow(title: String, icon: ImageVector, onClick: () -> Unit) =
-    LinkRow(title, icon, LocalAppColors.current.accent, onClick)
-
-@Composable
-private fun LinkRow(title: String, icon: ImageVector, tint: Color, onClick: () -> Unit) {
+internal fun LinkRow(
+    title: String,
+    icon: ImageVector,
+    note: String? = null,
+    tint: Color = LocalAppColors.current.accent,
+    open: Boolean? = null,
+    onClick: () -> Unit
+) {
+    val turn by animateFloatAsState(if (open == true) 90f else 0f, label = "open")
     PlainRow(
-        title, icon = icon, tint = tint,
+        title, note, icon, tint,
         modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick)
-    ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp), LocalAppColors.current.inkSoft) }
+    ) { Icon(Icons.Rounded.ChevronRight, null, Modifier.size(22.dp).rotate(turn), LocalAppColors.current.inkSoft) }
+}
+
+/** English or Vietnamese, for the app and for the island. */
+@Composable
+internal fun LanguageGroup(note: String? = null) {
+    val context = LocalContext.current
+    Group(stringResource(R.string.language_title), note) {
+        ChoiceBar(
+            AppLanguage.ALL, AppLanguage.of(LocalConfiguration.current), { AppLanguage.choose(context, it) },
+            Modifier.padding(vertical = 4.dp)
+        )
+    }
 }

@@ -7,6 +7,8 @@
 
 package com.victhorcaius.colorisland.service
 
+import android.content.res.Configuration
+import android.app.LocaleManager
 import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
 import android.content.res.Resources
@@ -17,7 +19,6 @@ import com.victhorcaius.colorisland.util.ShadeDetector
 import com.victhorcaius.colorisland.util.ShadeTitles
 import com.victhorcaius.colorisland.util.ShadeWindow
 import com.victhorcaius.colorisland.util.runCatchingLogged
-import java.util.Locale
 
 /**
  * From the accessibility window list
@@ -32,10 +33,11 @@ internal class OverlayShadeTracker(
     private var shadeTitlesLocale: String? = null
     private var shadeTitlesCache: ShadeTitles = ShadeTitles.ENGLISH
 
-    internal fun refreshShadeState(
+    /** Blocking. Null when the list could not be read, then nothing is known anew. */
+    internal fun read(
         locked: Boolean,
         windowList: List<AccessibilityWindowInfo>
-    ) {
+    ): Boolean? {
         val windowsNow = runCatchingLogged(TAG, "Reading windows for the shade failed") {
             windowList.mapNotNull { w ->
                 if (w.type != AccessibilityWindowInfo.TYPE_SYSTEM) return@mapNotNull null
@@ -53,21 +55,20 @@ internal class OverlayShadeTracker(
                     bottom = bounds.bottom
                 )
             }
-        } ?: return
-        val open = ShadeDetector.isShadeOpen(
+        } ?: return null
+        return ShadeDetector.isShadeOpen(
             windows = windowsNow,
             displayHeight = service.resources.displayMetrics.heightPixels,
             keyguardLocked = locked,
             titles = shadeTitles()
         )
+    }
+
+    /** What [read] found, on the main thread. */
+    internal fun take(open: Boolean) {
         if (open == shadeOpen) return
         shadeOpen = open
-        AppLogRecorder.i(
-            "Shade",
-            "open=$open locked=$locked systemUiWindows=" + windowsNow.joinToString {
-                "[title=${it.title} active=${it.isActive} focused=${it.isFocused} top=${it.top} bottom=${it.bottom}]"
-            }
-        )
+        AppLogRecorder.i("Shade", "open=$open")
         onChange(open)
     }
 
@@ -79,11 +80,14 @@ internal class OverlayShadeTracker(
     }
 
     private fun shadeTitles(): ShadeTitles {
-        val locale = Locale.getDefault().toLanguageTag()
+        // System UI speaks the language of the phone, whatever language this app was set to
+        val languages = service.getSystemService(LocaleManager::class.java).systemLocales
+        val locale = languages.toLanguageTags()
         if (locale == shadeTitlesLocale) return shadeTitlesCache
         val systemUi = ShadeDetector.SYSTEM_UI
         val res = try {
-            service.packageManager.getResourcesForApplication(systemUi)
+            service.createPackageContext(systemUi, 0)
+                .createConfigurationContext(Configuration().apply { setLocales(languages) }).resources
         } catch (_: PackageManager.NameNotFoundException) {
             null
         }

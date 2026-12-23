@@ -131,6 +131,7 @@ internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit)
                     modifier = Modifier.padding(top = 6.dp)
                 )
             }
+            LanguageGroup(stringResource(R.string.language_note))
             if (!gate.phoneFits) {
                 StepPane(stringResource(R.string.setup_phone), stringResource(R.string.setup_phone_other), Step.Todo)
             } else {

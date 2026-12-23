@@ -16,6 +16,7 @@ internal class InputMethodPackageCache(private val context: Context) {
     private var inputMethodPackages: Set<String> = emptySet()
     private var inputMethodPackagesReadAt = 0L
 
+    @Synchronized
     fun isInputMethodPackage(pkg: String): Boolean {
         val now = SystemClock.elapsedRealtime()
         if (now - inputMethodPackagesReadAt > INPUT_METHOD_CACHE_MS) {

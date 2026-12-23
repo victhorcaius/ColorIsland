@@ -38,10 +38,9 @@ class FullscreenDetector(
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val tracker = FullscreenTracker()
+    private val side = SideThread("fullscreen")
     private var running = false
     private var reported = false
-    private var appKey: Int? = null
-    private var panelPresent = false
 
     private val exitCheck = Runnable { refresh() }
 
@@ -61,6 +60,7 @@ class FullscreenDetector(
 
     fun stop() {
         running = false
+        side.stop()
         handler.removeCallbacks(tick)
         handler.removeCallbacks(exitCheck)
         tracker.reset()
@@ -80,11 +80,16 @@ class FullscreenDetector(
             report(false)
             return
         }
-        appKey = null
-        panelPresent = false
-        val present = runCatchingLogged(TAG, "Status bar could not be read") { readStatusBarPresent() }
+        side.ask {
+            val seen = readStatusBar()
+            handler.post { take(seen) }
+        }
+    }
+
+    private fun take(seen: Seen?) {
+        if (!running || !wanted() || !eligible()) return
         val now = SystemClock.elapsedRealtime()
-        report(tracker.update(present, now, appKey, panelPresent))
+        report(tracker.update(seen?.present, now, seen?.appKey, seen?.panelPresent == true))
         // the exit wait ends at a known moment: check then, not at the next poll
         handler.removeCallbacks(exitCheck)
         tracker.exitRemainingMs(now)?.let { handler.postDelayed(exitCheck, it + 20L) }
@@ -97,8 +102,15 @@ class FullscreenDetector(
         onChange(fullscreen)
     }
 
-    /** True or false from the window list, null when the list is not there to read (the island stays as it is). */
-    private fun readStatusBarPresent(): Boolean? {
+    private class Seen(
+        val present: Boolean,
+        /** The app window in front: the bar back over another one is a real exit, a swipe reveal keeps the same window. */
+        val appKey: Int?,
+        val panelPresent: Boolean
+    )
+
+    /** Null when the list is not there to read (the island stays as it is). Blocking. */
+    private fun readStatusBar(): Seen? = runCatchingLogged(TAG, "Status bar could not be read") {
         val windows = service.windows.orEmpty()
         if (windows.isEmpty()) return null
         val screen = screenBoundsOf(service, windowManager)
@@ -107,10 +119,11 @@ class FullscreenDetector(
             it.getBoundsInScreen(bounds)
             SystemWindowBounds(bounds.left, bounds.top, bounds.right, bounds.bottom, it.isActive || it.isFocused)
         }
-        // the app window in front: the bar back over another one is a real exit, a swipe reveal keeps the same window
-        appKey = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }?.id
-        panelPresent = FullscreenRules.systemPanelPresent(systemWindows, screen.width(), screen.height())
-        return FullscreenRules.systemUiPresent(systemWindows, screen.width(), screen.height())
+        Seen(
+            FullscreenRules.systemUiPresent(systemWindows, screen.width(), screen.height()),
+            windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && (it.isActive || it.isFocused) }?.id,
+            FullscreenRules.systemPanelPresent(systemWindows, screen.width(), screen.height())
+        )
     }
 
     private companion object {

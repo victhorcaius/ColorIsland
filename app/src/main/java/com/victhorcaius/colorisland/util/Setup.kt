@@ -50,6 +50,7 @@ object PhoneCheck {
 object SetupMemory {
     private const val PREFS = "setup"
     private const val DONE = "done"
+    private const val NOTES = "notes_read"
     private const val NO_MODULE = "without_module"
     private const val RESTARTED = "restarted_at"
     private const val RESTART_GAP_MS = 25_000L
@@ -58,6 +59,10 @@ object SetupMemory {
 
     fun done(context: Context): Boolean = prefs(context).getBoolean(DONE, false)
     fun setDone(context: Context) = prefs(context).edit().putBoolean(DONE, true).apply()
+
+    /** The notes that follow the setup have been read. */
+    fun notesRead(context: Context): Boolean = prefs(context).getBoolean(NOTES, false)
+    fun setNotesRead(context: Context, value: Boolean) = prefs(context).edit().putBoolean(NOTES, value).apply()
 
     fun withoutModule(context: Context): Boolean = prefs(context).getBoolean(NO_MODULE, false)
     fun setWithoutModule(context: Context, value: Boolean) = prefs(context).edit().putBoolean(NO_MODULE, value).apply()

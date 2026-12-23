@@ -62,6 +62,7 @@ import com.victhorcaius.colorisland.util.IslandHaptics
 import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.ShadeDetector
 import com.victhorcaius.colorisland.util.SilentActionGuard
+import com.victhorcaius.colorisland.util.SideThread
 import com.victhorcaius.colorisland.util.SystemAnimScale
 import com.victhorcaius.colorisland.util.TorchWatch
 import com.victhorcaius.colorisland.util.UnlockScan
@@ -265,7 +266,10 @@ class ColorIslandOverlayService : AccessibilityService() {
             onTyping = ::setTyping,
             onGoal = ::touchFor,
             onExtent = ::tellCover,
-            onRest = { stage -> if (stage != Stage.Card && stage != Stage.Unlock) window.tall(false) }
+            onRest = { stage ->
+                handler.removeCallbacks(small)
+                if (stage != Stage.Card && stage != Stage.Unlock) handler.postDelayed(small, REST_MS)
+            }
         )
     }
 
@@ -292,7 +296,8 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private fun tellCover(extent: Extent?) {
         val (x, y) = origin.value
-        ModuleLink.setCover(extent?.let { IslandCover(it.left + x, it.right + x, it.top + y) })
+        val gap = ICON_GAP_DP * frame.value.density
+        ModuleLink.setCover(extent?.let { IslandCover(it.left + x - gap, it.right + x + gap, it.top + y) })
     }
 
     private fun setTyping(on: Boolean) {
@@ -304,21 +309,33 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private val actions by lazy { CardActions(this, notificationRepository) }
 
+    private val small = Runnable {
+        val stage = brain.scene.value.stage
+        if (stage != Stage.Card && stage != Stage.Unlock) window.tall(false)
+    }
+
     private val world = object : IslandWorld {
         override fun tap() = brain.tap()
         override fun close() = brain.close()
         override fun hide() = brain.hide()
-        override fun inward(way: Int) = brain.inward(way)
-        override fun outward(way: Int) = brain.outward(way)
-        override fun turn(step: Int) = brain.turn(step)
-        override fun hold(on: Boolean) = brain.hold(on)
+        override fun swipe(way: Int) = brain.swipe(way)
+        override fun hold(on: Boolean) {
+            brain.hold(on)
+            handler.removeCallbacks(small)
+            // Room for a card already while the finger is down, so that the opening need not wait for the window
+            if (on) window.tall(true) else handler.postDelayed(small, SMALL_AGAIN_MS)
+        }
+
         override fun engage() = brain.engage()
         override fun openShade() {
             performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         }
 
         override fun openApp(card: IslandNotification) {
-            if (actions.openApp(card)) brain.close()
+            if (!actions.opensSomething(card)) return
+            // The card is on its way before the system even hears of it, and in one movement when nothing of it will stay
+            if (IslandFilter.goesWithItsApp(card)) brain.leave(card.key) else brain.close()
+            scope.launch(Dispatchers.IO) { actions.openApp(card) }
         }
 
         override fun buzz(kind: HapticKind) =
@@ -431,16 +448,25 @@ class ColorIslandOverlayService : AccessibilityService() {
         lookAround()
     }
 
-    /** Reads the window list once for everything that needs it. */
+    private val shadeSide by lazy { SideThread("shade") }
+    private val frontSide by lazy { SideThread("front-app") }
+
+    /** Looks at the window list again for everything that needs it. Never on this thread, see [SideThread]. */
     private fun lookAround() {
         if (destroyed || !ready) return
-        runCatchingLogged(TAG, "Windows not read") {
-            lastLook = SystemClock.elapsedRealtime()
+        lastLook = SystemClock.elapsedRealtime()
+        shadeSide.ask {
             val lock = keyguardUp()
-            if (awake.value) locked.value = lock
-            val list: List<AccessibilityWindowInfo> = windows.orEmpty()
-            shade.refreshShadeState(lock, list)
-            front.value = if (lock) null else frontApp.read(list)
+            val open = shade.read(lock, windows.orEmpty())
+            handler.post {
+                if (destroyed) return@post
+                if (awake.value) locked.value = lock
+                if (open != null) shade.take(open)
+            }
+        }
+        frontSide.ask {
+            val app = if (keyguardUp()) null else frontApp.read(windows.orEmpty())
+            handler.post { if (!destroyed) front.value = app }
         }
     }
 
@@ -462,7 +488,6 @@ class ColorIslandOverlayService : AccessibilityService() {
         runCatchingLogged(TAG, "Event not handled") {
             val type = event.eventType
             val from = event.packageName?.toString()
-            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return@runCatchingLogged
             lookAtScreen()
             detector?.refresh()
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && from != null && from != packageName) {
@@ -541,6 +566,9 @@ class ColorIslandOverlayService : AccessibilityService() {
                 unregisterReceiver(receiver)
             }
         }
+        shadeSide.stop()
+        frontSide.stop()
+        handler.removeCallbacksAndMessages(null)
         owners.destroy()
         super.onDestroy()
     }
@@ -552,6 +580,15 @@ class ColorIslandOverlayService : AccessibilityService() {
     companion object {
         private const val TAG = "ColorIslandOverlay"
         private const val LOOK_GAP_MS = 120L
+
+        /** Not right at the end of a movement: an app may just be opening. */
+        private const val REST_MS = 600L
+
+        /** Longer than any way back to the capsule. */
+        private const val SMALL_AGAIN_MS = 1_200L
+
+        /** Icons beside the island keep this much away from it, the brackets of the capsule included. */
+        private const val ICON_GAP_DP = 10f
         private const val LOOK_AGAIN_MS = 450L
         private const val SILENT_BACK_MS = 250L
 

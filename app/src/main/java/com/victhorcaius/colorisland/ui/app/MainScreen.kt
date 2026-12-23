@@ -103,7 +103,10 @@ internal fun MainScreen(
                 if (shown < 0) AppsPage(repository, settings, onBack = { apps = false })
                 else Page(stringResource(if (shown == 0) R.string.app_name else Tab.entries[shown].label), settings.enabled && shown == 0) {
                     when (Tab.entries[shown]) {
-                        Tab.Island -> IslandTab(repository, notifications, settings)
+                        Tab.Island -> {
+                            IslandTab(repository, notifications, settings)
+                            UninstallNote { tab = Tab.System.ordinal }
+                        }
                         Tab.Content -> ContentTab(repository, settings, gate, onApps = { apps = true })
                         Tab.System -> SystemTab(repository, settings, gate, onSetup, onRestart = { restartSheet = true })
                     }

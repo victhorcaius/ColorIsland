@@ -46,8 +46,8 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SwipeDown
-import androidx.compose.material.icons.rounded.SwipeLeft
-import androidx.compose.material.icons.rounded.SwipeRight
+import androidx.compose.material.icons.rounded.Swipe
+import androidx.compose.material.icons.rounded.CameraFront
 import androidx.compose.material.icons.rounded.SwipeUp
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
@@ -186,8 +186,8 @@ internal fun IslandTab(
 
     Group(stringResource(R.string.gestures_title)) {
         PlainRow(stringResource(R.string.gesture_tap), icon = Icons.Rounded.TouchApp)
-        PlainRow(stringResource(R.string.gesture_hide), icon = Icons.Rounded.SwipeRight)
-        PlainRow(stringResource(R.string.gesture_show), icon = Icons.Rounded.SwipeLeft)
+        PlainRow(stringResource(R.string.gesture_side), icon = Icons.Rounded.Swipe)
+        PlainRow(stringResource(R.string.gesture_show), icon = Icons.Rounded.CameraFront)
         PlainRow(stringResource(R.string.gesture_up), icon = Icons.Rounded.SwipeUp)
         PlainRow(stringResource(R.string.gesture_shade), icon = Icons.Rounded.SwipeDown)
     }
