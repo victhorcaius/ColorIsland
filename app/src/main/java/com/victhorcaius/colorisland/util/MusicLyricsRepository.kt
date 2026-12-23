@@ -13,6 +13,7 @@ import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.MusicLyricsMatcher
 import com.victhorcaius.colorisland.model.SongGuess
 import com.victhorcaius.colorisland.model.TrackLyricsQuery
+import com.victhorcaius.colorisland.model.WordLyrics
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -21,20 +22,28 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * Fetches and caches time-synced LRC lyrics from LRCLIB for the active media track.
+ * Fetches and caches time-synced lyrics for the active media track: from lrcmux.dev with word times, from LRCLIB with line times.
  */
 object MusicLyricsRepository {
     private const val TAG = "MusicLyricsRepository"
     private const val BASE_URL = "https://lrclib.net/api"
+
+    /** Open to every app that says who it is (github.com/f1nniboy/lrcmux). */
+    private const val WORDS_URL = "https://api.lrcmux.dev/get"
+    private const val WORDS_WAIT_MS = 7_000L
     private const val TIMEOUT_MS = 8_000
     private const val CACHE_SIZE = 40
-    private val USER_AGENT = "ColorIsland/${BuildConfig.VERSION_NAME}"
+    private val USER_AGENT = "ColorIsland/${BuildConfig.VERSION_NAME} (https://github.com/victhorcaius/ColorIsland)"
 
     private data class CacheEntry(val lines: List<LyricLine>?)
 
@@ -46,6 +55,7 @@ object MusicLyricsRepository {
 
     private val cache = LruCache<String, CacheEntry>(CACHE_SIZE)
     private val cacheLock = Any()
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<List<LyricLine>?>>()
 
     fun cached(query: TrackLyricsQuery?): List<LyricLine>? {
@@ -91,7 +101,31 @@ object MusicLyricsRepository {
         }
     }
 
+    /** One source knows when each word is sung, the other one knows more songs. Both are asked at once. */
     private suspend fun fetchFromNetwork(query: TrackLyricsQuery): FetchOutcome {
+        // Not children of this call: a request that hangs cannot be stopped, and nobody is to wait for it
+        val words = background.async { runSuspendCatchingLogged(TAG, "No word times") { wordTimes(query) } }
+        val lines = background.async { runSuspendCatchingLogged(TAG, "No line times") { lineTimes(query) } }
+        withTimeoutOrNull(WORDS_WAIT_MS) { words.await() }?.let {
+            lines.cancel()
+            return FetchOutcome.Synced(it)
+        }
+        words.cancel()
+        return lines.await() ?: FetchOutcome.TransientError
+    }
+
+    private suspend fun wordTimes(query: TrackLyricsQuery): List<LyricLine>? {
+        val seconds = query.durationSec ?: return null
+        for ((song, singer) in SongGuess.pairs(query.title, query.artist)) {
+            coroutineContext.ensureActive()
+            val answer = httpGet("$WORDS_URL?artist=${encode(singer)}&title=${encode(song)}&duration=$seconds&level=word&strict=true")
+            if (answer !is HttpResult.Success) continue
+            WordLyrics.parse(answer.body, query.title, query.artist, seconds)?.let { return it }
+        }
+        return null
+    }
+
+    private suspend fun lineTimes(query: TrackLyricsQuery): FetchOutcome {
         var refused = false
         // The name of a video is nobody's title as it stands
         if (!SongGuess.isVideo(query.title)) {

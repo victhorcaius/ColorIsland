@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.victhorcaius.colorisland.model.IslandNotification
+import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.say
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticKind
@@ -155,6 +156,12 @@ interface IslandWorld {
 class IslandLook(
     val speed: AnimationSpeed = AnimationSpeed.NORMAL,
     val lyrics: Boolean = true,
+    /** The words run along below the capsule for as long as the song plays. */
+    val strip: Boolean = false,
+    /** Together with the line that comes next. */
+    val stripTwo: Boolean = false,
+    /** Lyrics from elsewhere than the net, for trying things out. */
+    val words: ((IslandNotification) -> List<LyricLine>)? = null,
     /** How many other events stand beside the capsule as bubbles; without any two small brackets say that there is more. */
     val bubbles: Int = 2,
     /** Covers turn while the music plays. */
@@ -229,7 +236,7 @@ private val IslandFrame.restSize: Float get() = hole.size * if (lens) 0.86f else
 /** Without a lens it comes down from the edge together with the status bar and leaves the same way. */
 private val IslandFrame.restTop: Float get() = if (lens) centreY - restSize / 2f else -restSize - 2f * density
 
-private class BlobShape(private val e: Extent) : Shape {
+internal class BlobShape(private val e: Extent) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(e.left, e.top, e.right, e.bottom, CornerRadius(e.radius)))
 }
@@ -348,6 +355,9 @@ internal fun IslandView(
                 .islandGestures(scope, blob, { sceneNow }, { frameNow }, world, { mine(it) }, touched = { bodies.hurry = it })
         ) {
             EyeLight(eye, frame.density)
+            if (look.lyrics && look.strip) LyricStrip(
+                scene.song, !look.private && scene.stage != Stage.Card && scene.stage != Stage.Unlock, look.stripTwo, blob, frame, slow, look.words
+            )
             if (look.bubbles > 0) {
                 Bubble(rightBubble, blob, blob.right, 1f, frame, slow)
                 Bubble(leftBubble, blob, blob.left, -1f, frame, slow)
@@ -595,10 +605,10 @@ private class Bodies {
 private fun rememberStage(
     frame: IslandFrame, look: IslandLook, world: IslandWorld, actions: CardActions, first: Boolean = true, typing: Boolean = false,
     onTyping: (Boolean) -> Unit = {}, brief: Boolean = false
-): CardStage = remember(frame, look.private, look.lyrics, world, actions, first, typing, brief) {
+): CardStage = remember(frame, look.private, look.lyrics, look.words, world, actions, first, typing, brief) {
     CardStage(
         frame, actions, look.private, look.lyrics && first, typing, onTyping, onDone = { world.close() }, onTouched = { world.engage() },
-        onOutput = { world.chooseOutput(it) }, lines = if (first) 5 else 2, brief = brief
+        onOutput = { world.chooseOutput(it) }, lines = if (first) 5 else 2, brief = brief, words = look.words
     )
 }
 

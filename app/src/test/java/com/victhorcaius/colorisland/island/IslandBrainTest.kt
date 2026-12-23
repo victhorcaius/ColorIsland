@@ -596,6 +596,34 @@ class IslandBrainTest {
         assertEquals(Stage.Hidden, b.stage)
     }
 
+    @Test
+    fun `the words of a song stay until the user puts the island away`() = runTest {
+        val brain = IslandBrain(backgroundScope) { testScheduler.currentTime }
+        brain.rules = BrainRules(autoHide = true, hideAfterMs = 5_000L)
+        brain.show(listOf(song, card("a")))
+        assertEquals("song", brain.scene.value.song?.key)
+        brain.choose("a")
+        assertEquals("also when it is in a bubble", "song", brain.scene.value.song?.key)
+        advanceTimeBy(6_000)
+        assertEquals("away by itself", Stage.Hidden, brain.scene.value.stage)
+        assertEquals("song", brain.scene.value.song?.key)
+        brain.reveal()
+        brain.hide()
+        assertEquals("sent away", null, brain.scene.value.song)
+        brain.show(listOf(song, card("a"), card("b")))
+        assertEquals("another message does not bring them back", null, brain.scene.value.song)
+        brain.reveal()
+        assertEquals("song", brain.scene.value.song?.key)
+        brain.cover(true)
+        assertEquals(null, brain.scene.value.song)
+        brain.cover(false)
+        assertEquals("song", brain.scene.value.song?.key)
+        brain.hide()
+        brain.show(listOf(song.copy(mediaIsPlaying = false)))
+        brain.show(listOf(song))
+        assertEquals("it plays again", "song", brain.scene.value.song?.key)
+    }
+
     /** An exception in here would leave the phone without an island until it is started again. */
     @Test
     fun `whatever happens in whatever order, it goes on`() {

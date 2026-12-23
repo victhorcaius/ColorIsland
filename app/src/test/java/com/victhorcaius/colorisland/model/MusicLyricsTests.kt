@@ -40,14 +40,15 @@ class MusicLyricsTests {
     }
 
     @Test
-    fun stripsEnhancedWordTimestampsAndAppliesOffset() {
+    fun takesEnhancedWordTimestampsAndAppliesOffset() {
         val raw = """
             [offset:500]
             [00:10.00] <00:10.00>Hello <00:10.50>world
         """.trimIndent()
 
         val lines = LrcParser.parse(raw)
-        assertEquals(listOf(LyricLine(9_500L, "Hello world")), lines)
+        assertEquals(listOf(9_500L to "Hello world"), lines.map { it.timeMs to it.text })
+        assertEquals(listOf(0 to 9_500L, 6 to 10_000L), lines[0].words.map { it.from to it.timeMs })
     }
 
     @Test

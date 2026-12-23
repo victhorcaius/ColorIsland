@@ -38,6 +38,9 @@ data class ColorIslandSettings(
     val autoExpandOnNotification: Boolean = true,
     val dnd: DndChoice = DndChoice.Quiet,
     val showMusicLyrics: Boolean = true,
+    /** The words run along below the island for as long as the song plays, and whether the next line is there, too. */
+    val lyricStrip: Boolean = true,
+    val lyricStripTwo: Boolean = false,
 
     /** How many other events stand beside the capsule: none, one on the right, or one on either side. */
     val bubbles: Int = 2,

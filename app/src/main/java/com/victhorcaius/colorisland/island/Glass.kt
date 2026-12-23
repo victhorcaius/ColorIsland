@@ -195,7 +195,7 @@ internal fun DrawScope.glassBody(e: Extent, clear: Float, pane: GlassPane?, pain
     rim(e, paint.rim, light)
 }
 
-private fun DrawScope.rim(e: Extent, edge: Brush, light: Light?) {
+internal fun DrawScope.rim(e: Extent, edge: Brush, light: Light?, reach: Float = 120.dp.toPx()) {
     val w = 1.1.dp.toPx()
     val at = Offset(e.left + w / 2f, e.top + w / 2f)
     val size = Size(e.width - w, e.height - w)
@@ -204,7 +204,7 @@ private fun DrawScope.rim(e: Extent, edge: Brush, light: Light?) {
     if (light == null || light.strength <= 0.01f) return
     drawRoundRect(
         Brush.radialGradient(
-            0f to Color.White.copy(alpha = 0.75f * light.strength), 1f to Color.Transparent, center = light.at, radius = 120.dp.toPx()
+            0f to Color.White.copy(alpha = 0.75f * light.strength), 1f to Color.Transparent, center = light.at, radius = reach
         ), at, size, corner, style = Stroke(w), blendMode = BlendMode.Plus
     )
 }

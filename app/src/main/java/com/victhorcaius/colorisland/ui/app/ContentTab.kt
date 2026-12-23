@@ -231,6 +231,14 @@ internal fun ContentTab(editor: SettingsEditor, gate: Gate, onApps: () -> Unit) 
             stringResource(R.string.lyrics), settings.showMusicLyrics, { on -> set { it.copy(showMusicLyrics = on) } },
             note = stringResource(R.string.lyrics_note)
         )
+        SwitchRow(
+            stringResource(R.string.lyric_strip), settings.lyricStrip && settings.showMusicLyrics, { on -> set { it.copy(lyricStrip = on) } },
+            note = stringResource(R.string.lyric_strip_note), enabled = settings.showMusicLyrics
+        )
+        if (settings.showMusicLyrics && settings.lyricStrip) ChoiceBar(
+            listOf(false to stringResource(R.string.lyric_one), true to stringResource(R.string.lyric_two)),
+            settings.lyricStripTwo, { two -> set { it.copy(lyricStripTwo = two) } }, Modifier.padding(vertical = 4.dp)
+        )
     }
 }
 

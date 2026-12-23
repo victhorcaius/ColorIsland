@@ -55,6 +55,8 @@ internal object Keys {
     val AutoOpen = booleanPreferencesKey("auto_expand_on_notification")
     val Dnd = stringPreferencesKey("dnd")
     val Lyrics = booleanPreferencesKey("show_music_lyrics")
+    val LyricStrip = booleanPreferencesKey("lyric_strip")
+    val LyricStripTwo = booleanPreferencesKey("lyric_strip_two")
     /** Up to 1.5 there was only a switch for them. */
     val Bubble = booleanPreferencesKey("second_bubble")
     val Bubbles = intPreferencesKey("bubbles")
@@ -91,6 +93,8 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         autoExpandOnNotification = p[Keys.AutoOpen] ?: d.autoExpandOnNotification,
         dnd = DndChoice.read(p[Keys.Dnd]) ?: d.dnd,
         showMusicLyrics = p[Keys.Lyrics] ?: d.showMusicLyrics,
+        lyricStrip = p[Keys.LyricStrip] ?: d.lyricStrip,
+        lyricStripTwo = p[Keys.LyricStripTwo] ?: d.lyricStripTwo,
         bubbles = (p[Keys.Bubbles] ?: if (p[Keys.Bubble] == false) 0 else d.bubbles).coerceIn(ColorIslandSettings.BUBBLES),
         middle = MiddleKind.read(p[Keys.Middle]) ?: d.middle,
         spinCover = p[Keys.Spin] ?: d.spinCover,
@@ -123,6 +127,8 @@ internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
     p[Keys.AutoOpen] = s.autoExpandOnNotification
     p[Keys.Dnd] = s.dnd.id
     p[Keys.Lyrics] = s.showMusicLyrics
+    p[Keys.LyricStrip] = s.lyricStrip
+    p[Keys.LyricStripTwo] = s.lyricStripTwo
     p.remove(Keys.Bubble)
     p[Keys.Bubbles] = s.bubbles
     p[Keys.Middle] = MiddleKind.write(s.middle)

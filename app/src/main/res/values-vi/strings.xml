@@ -139,7 +139,7 @@
     <string name="apps_some_off">%1$d app đang tắt</string>
     <string name="apps_search">Tìm ứng dụng</string>
     <string name="lyrics">Lời bài hát</string>
-    <string name="lyrics_note">Tải theo tên bài từ lrclib.net.</string>
+    <string name="lyrics_note">Tìm theo tên bài trên lrcmux.dev và lrclib.net.</string>
     <string name="state_title">Trạng thái</string>
     <string name="state_root_on">Đang hoạt động</string>
     <string name="state_root_looking">Đang kiểm tra lại</string>
@@ -272,4 +272,8 @@
     <string name="state_island_on">Đang chạy</string>
     <string name="state_island_off">Đang tắt</string>
     <string name="state_island_lost">Android đã ngắt đảo. App đang tự nối lại.</string>
+    <string name="lyric_strip">Lời chạy dưới đảo</string>
+    <string name="lyric_strip_note">Luôn hiện khi nhạc phát, tô sáng theo lời hát. Chỉ có với bài tìm được lời.</string>
+    <string name="lyric_one">Một dòng</string>
+    <string name="lyric_two">Kèm dòng sau</string>
 </resources>

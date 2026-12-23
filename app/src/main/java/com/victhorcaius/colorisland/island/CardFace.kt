@@ -64,6 +64,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -103,14 +104,12 @@ import com.victhorcaius.colorisland.model.CallButtonPick
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandNotificationAction
+import com.victhorcaius.colorisland.model.Karaoke
 import com.victhorcaius.colorisland.model.LyricLine
-import com.victhorcaius.colorisland.model.LyricsSync
-import com.victhorcaius.colorisland.model.MusicLyricsMatcher
 import com.victhorcaius.colorisland.model.OtpCodes
 import com.victhorcaius.colorisland.model.TransferState
 import com.victhorcaius.colorisland.model.VoipCallDetector
 import com.victhorcaius.colorisland.model.say
-import com.victhorcaius.colorisland.util.MusicLyricsRepository
 import kotlinx.coroutines.delay
 
 /** What a card needs besides the event itself. */
@@ -130,7 +129,9 @@ internal class CardStage(
     /** Of a message; those below the first card are shorter, so that all of them find room. */
     val lines: Int = 5,
     /** One more message of an app that has just sent one: no more than it takes to read it. */
-    val brief: Boolean = false
+    val brief: Boolean = false,
+    /** Lyrics from elsewhere than the net, for trying things out. */
+    val words: ((IslandNotification) -> List<LyricLine>)? = null
 )
 
 /** An open event, laid out as on a card of ColorOS. The glass under it is drawn by whoever shows it. */
@@ -337,7 +338,7 @@ private fun MusicBody(card: IslandNotification, stage: CardStage) {
             Spacer(Modifier.height(4.dp))
             Running(card.title.ifBlank { card.appName })
             Spacer(Modifier.height(2.dp))
-            Line(if (stage.lyrics) songLine(card, position) ?: card.text else card.text, 14.5.sp, Ink.Soft, FontWeight.Normal)
+            UnderTitle(card, stage)
         }
         Spacer(Modifier.width(12.dp))
         card.icon?.let { Picture(it, 28.dp, RoundedCornerShape(7.5.dp)) }
@@ -442,21 +443,15 @@ private fun Running(text: String) {
     }
 }
 
-/** The line being sung, when the song's words are known. */
+/** Who sings; and the line that is sung, when the song's words are known. */
 @Composable
-private fun songLine(card: IslandNotification, position: Long?): String? {
-    val lines by produceState(emptyList<LyricLine>(), card.title, card.text, card.mediaDurationMs) {
-        // Not the words of the song before
-        value = emptyList()
-        val query = MusicLyricsMatcher.resolveTrackQuery(card.title, card.text, durationMs = card.mediaDurationMs)
-        for (pause in longArrayOf(4_000L, 15_000L, 0L)) {
-            value = MusicLyricsRepository.getSyncedLyrics(query, networkAllowed = true).orEmpty()
-            if (value.isNotEmpty() || pause == 0L || MusicLyricsRepository.settled(query)) break
-            delay(pause)
-        }
-    }
-    if (position == null || lines.isEmpty()) return null
-    return lines.getOrNull(LyricsSync.activeIndex(lines, position))?.text?.takeIf { it.isNotBlank() }
+private fun UnderTitle(card: IslandNotification, stage: CardStage) {
+    val song = if (stage.lyrics) rememberKaraoke(card, stage.words) else null
+    val now = rememberMoment(rememberSongClock(card), song, stage.lyrics)
+    val line by remember(song, now) { derivedStateOf { song?.let { it.parts.getOrNull(it.at(now.value)) } as? Karaoke.Sung } }
+    val sung = line
+    if (sung == null) Line(card.text, 14.5.sp, Ink.Soft, FontWeight.Normal)
+    else SungLine(sung, now, 14.5.sp, Ink.Text, Modifier.fillMaxWidth().height(19.dp))
 }
 
 @Composable

@@ -139,7 +139,7 @@
     <string name="apps_some_off">%1$d apps are off</string>
     <string name="apps_search">Search apps</string>
     <string name="lyrics">Lyrics</string>
-    <string name="lyrics_note">Loaded by song title from lrclib.net.</string>
+    <string name="lyrics_note">Looked up by song title at lrcmux.dev and lrclib.net.</string>
     <string name="state_title">Status</string>
     <string name="state_root_on">Working</string>
     <string name="state_root_looking">Checking again</string>
@@ -272,4 +272,8 @@
     <string name="state_island_on">Running</string>
     <string name="state_island_off">Switched off</string>
     <string name="state_island_lost">Android let go of it. The app is bringing it back.</string>
+    <string name="lyric_strip">Lyrics below the island</string>
+    <string name="lyric_strip_note">Always there while music plays, lit up word by word. Only for songs whose lyrics are found.</string>
+    <string name="lyric_one">One line</string>
+    <string name="lyric_two">With the next line</string>
 </resources>

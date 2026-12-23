@@ -52,6 +52,7 @@ import com.victhorcaius.colorisland.island.IslandView
 import com.victhorcaius.colorisland.island.IslandWorld
 import com.victhorcaius.colorisland.island.Scene
 import com.victhorcaius.colorisland.island.Stage
+import com.victhorcaius.colorisland.island.stripReach
 import com.victhorcaius.colorisland.island.touchArea
 import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandCover
@@ -322,11 +323,14 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private fun startWindow() {
         collect("Sizes", frame) { f ->
-            window.smallHeight = ceil(f.centreY + f.capsuleHeight / 2f + 28f * f.density).toInt()
             // The whole screen: several long messages below each other need it, and what the island does not cover takes no touch
             window.tallHeight = screenSize().height()
             touchFor(brain.scene.value, null)
         }
+        // Room for the words of a song, and only while there is one
+        collect("Room", combine(frame, settings, brain.scene.map { it.song != null }.distinctUntilChanged()) { f, s, song ->
+            f.centreY + f.capsuleHeight / 2f + max(28f * f.density, if (song && s.showMusicLyrics && s.lyricStrip) f.stripReach(s.lyricStripTwo) else 0f)
+        }.distinctUntilChanged()) { window.smallHeight = ceil(it).toInt() }
         collect("Scenes", brain.scene) { scene ->
             if (scene.stage == Stage.Card || scene.stage == Stage.Unlock) window.tall(true)
             if (scene.stage != Stage.Card) setTyping(false)
@@ -398,6 +402,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         val look = remember(now, writes, on, lock) {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
+                strip = now.lyricStrip, stripTwo = now.lyricStripTwo,
                 bubbles = now.bubbles, spin = now.spinCover,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             )

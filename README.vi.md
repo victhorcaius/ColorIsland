@@ -31,6 +31,8 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
   tròn nhỏ có ảnh ở giữa thanh
 - Animation mở khoá bằng khuôn mặt và vân tay, tia sáng trắng chạy một vòng quanh camera khi có app mở camera trước
 - Không hiện trên màn hình luôn bật, tự ẩn khi xem video hoặc chơi game toàn màn hình
+- Lời bài hát trong một giọt kính ngay dưới đảo, luôn hiện khi nhạc phát, từng chữ sáng lên như karaoke theo màu ảnh bìa; một
+  dòng hoặc kèm dòng sau. Lúc nhạc dạo là ba chấm đầy dần. Dùng được với mọi trình phát, cả YouTube, cho bài tìm được lời
 - Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
   loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo
@@ -76,5 +78,9 @@ Bảng các thư mục mã nguồn có trong [README tiếng Anh](README.md#buil
 
 GNU General Public License v3 như bản gốc, xem [LICENSE](LICENSE). Smart Island © 2026 Animesh Gupta, các dòng ghi chú ở đầu
 file là của tác giả. [NOTICE.md](NOTICE.md) ghi những gì đã thay đổi.
+
+Lời bài hát lấy từ [LRCLIB](https://lrclib.net) và [lrcmux](https://github.com/f1nniboy/lrcmux); chỉ gửi tên bài, ca sĩ và độ dài, và
+chỉ khi đang bật lời. Cách trình bày học theo [Color Lyric](https://github.com/Luckyumimi/Color-lyric) và
+[Color Lyric 16](https://github.com/HungNoPro/Color-Lyric-16), không lấy mã nguồn của họ.
 
 ColorOS, OPPO và Android là nhãn hiệu của chủ sở hữu tương ứng. Dự án không chứa mã hay hình ảnh của ColorOS.

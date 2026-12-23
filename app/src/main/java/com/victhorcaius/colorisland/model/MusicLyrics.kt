@@ -11,7 +11,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricLine(
+    val timeMs: Long,
+    val text: String,
+    /** When each word is sung, empty when only the line has a time. */
+    val words: List<LyricWord> = emptyList()
+)
 
 data class TrackLyricsQuery(
     val title: String,
@@ -166,6 +171,7 @@ object MusicLyricsMatcher {
 
     private fun parseRecordObject(obj: JSONObject): List<LyricLine>? {
         if (obj.optBoolean("instrumental", false)) return null
+        WordLyrics.ofFile(obj)?.let { return it }
         val rawSynced = obj.optString("syncedLyrics", "").trim()
         if (rawSynced.isBlank()) return null
         return LrcParser.parse(rawSynced).takeIf { it.isNotEmpty() }
@@ -187,7 +193,7 @@ object MusicLyricsMatcher {
 
 object LrcParser {
     private val LINE_TAG_REGEX = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]""")
-    private val INLINE_WORD_TAG_REGEX = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+    private val INLINE_WORD_TAG_REGEX = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
     private val OFFSET_TAG_REGEX = Regex("""^\[offset:([+-]?\d+)\]$""", RegexOption.IGNORE_CASE)
     private val META_TAG_REGEX = Regex("""^\[[a-zA-Z]+:.*\]$""")
     private val MULTI_SPACE_REGEX = Regex("""\s+""")
@@ -220,9 +226,10 @@ object LrcParser {
                 .replace(MULTI_SPACE_REGEX, " ")
                 .trim()
 
+            val words = if (matches.size == 1) wordsOf(rawText, offsetMs) else null
             for (m in matches) {
                 val timeMs = parseTimestampMs(m) ?: continue
-                parsed += LyricLine((timeMs - offsetMs).coerceAtLeast(0L), cleanText)
+                parsed += words?.copy(timeMs = (timeMs - offsetMs).coerceAtLeast(0L)) ?: LyricLine((timeMs - offsetMs).coerceAtLeast(0L), cleanText)
             }
         }
 
@@ -244,6 +251,18 @@ object LrcParser {
                 acc
             }
         return if (merged.any { it.text.isNotBlank() }) merged else emptyList()
+    }
+
+    /** "<00:12.00>Two <00:12.40>words <00:13.10>" */
+    private fun wordsOf(raw: String, offsetMs: Long): LyricLine? {
+        val tags = INLINE_WORD_TAG_REGEX.findAll(raw).toList()
+        if (tags.size < 2 || raw.substring(0, tags[0].range.first).isNotBlank()) return null
+        val pieces = tags.mapIndexed { i, tag ->
+            val at = parseTimestampMs(tag) ?: return null
+            val until = tags.getOrNull(i + 1)?.range?.first ?: raw.length
+            WordLyrics.Piece(raw.substring(tag.range.last + 1, until), at - offsetMs, tags.getOrNull(i + 1)?.let(::parseTimestampMs)?.minus(offsetMs))
+        }
+        return WordLyrics.line(pieces, 0L)
     }
 
     private fun parseTimestampMs(match: MatchResult): Long? {

@@ -32,6 +32,9 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   small round picture in the middle of the bar
 - Animation for face and fingerprint unlock, and a ray of light that runs once around the lens when an app opens the front camera
 - Not on the always-on display, and away while a video or a game fills the screen
+- The words of a song in a drop of glass below the island for as long as it plays, lit up word by word like karaoke, in the
+  colours of the cover; one line, or with the next one. Three dots fill up while nobody sings. Works with any player,
+  YouTube too, for songs whose lyrics are found
 - Hides by itself after a time you choose, or never
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
@@ -88,5 +91,10 @@ Where things are, below `app/src/main/java/com/victhorcaius/colorisland`:
 
 GNU General Public License v3, like the original; see [LICENSE](LICENSE). Smart Island is © 2026 Animesh Gupta, and the
 notices at the top of the files are his. [NOTICE.md](NOTICE.md) says what was changed.
+
+Lyrics come from [LRCLIB](https://lrclib.net) and [lrcmux](https://github.com/f1nniboy/lrcmux); only title, singer and length of
+the song are sent there, and only while lyrics are switched on. How they should look was learned from
+[Color Lyric](https://github.com/Luckyumimi/Color-lyric) and [Color Lyric 16](https://github.com/HungNoPro/Color-Lyric-16);
+none of their code is in here.
 
 ColorOS, OPPO and Android are trademarks of their owners. No code or pictures of ColorOS are part of this project.

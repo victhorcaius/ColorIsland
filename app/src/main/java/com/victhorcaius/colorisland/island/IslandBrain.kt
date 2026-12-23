@@ -50,6 +50,8 @@ data class Scene(
     val leftBubble: IslandNotification? = null,
     /** The user opened it, so everything is shown; a card that opened by itself shows only its own news. */
     val whole: Boolean = false,
+    /** The song whose words may be shown, also while something else is in the middle or the island is away by itself. */
+    val song: IslandNotification? = null,
     /** It opened by itself for one more message of an app that has just sent one: only a line or two. */
     val brief: Boolean = false,
     /** Which way the last switch went: -1, 0 (none) or 1. */
@@ -106,6 +108,8 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
 
     /** Put away by the user or by the timer. An event that changes in a way worth telling comes back. */
     private val away = HashSet<String>()
+    /** The user has sent the island away, not the timer. */
+    private var sentAway = false
     private var focus: String? = null
 
     /**
@@ -169,6 +173,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
             val old = before[card.key]
             if (old != null && !isNews(old, card)) continue
             away.remove(card.key)
+            if (card.mode == IslandMode.Music) sentAway = false
             if (old != null && card.group == opened) opened = null
             // What matters most has the middle, all other news stands beside it; nobody pushes a call or an open card aside
             if (known) if (goesBeside(card)) moveBeside(card.group) else if (mayTakeOver(card)) focus = card.key
@@ -348,6 +353,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
         shut()
         cards.filterNot { it.mustStay() }.forEach { away += it.key }
         focus = null
+        sentAway = true
         turn = 0
         publish()
         restartTimers()
@@ -402,6 +408,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
 
     private fun bringBack() {
         away.clear()
+        sentAway = false
         settled = null
         val first = firstOf(cards)
         focus = first?.key
@@ -520,7 +527,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
         val now = current()
         // A card that has opened by itself is a guest and changes nothing
         if (now == null) shut() else if (!open || openedByUser) settle(now)
-        _scene.value = when {
+        val seen = when {
             unlock != null -> Scene(Stage.Unlock, unlock = unlock)
             covered || aside -> Scene(Stage.Hidden)
             now != null -> Scene(
@@ -535,7 +542,11 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
                 else Scene(if (rules.dot) Stage.Dot else Stage.Hidden, behind = listOf(first) + othersThan(first, waiting))
             }
         }
+        _scene.value = if (covered || aside || sentAway || unlock != null) seen else seen.copy(song = song())
     }
+
+    private fun song(): IslandNotification? =
+        cards.filter { it.mode == IslandMode.Music && it.group != opened }.let { songs -> songs.firstOrNull { it.mediaIsPlaying } ?: songs.firstOrNull() }
 
     private fun beside(now: IslandNotification, way: Int): IslandNotification? {
         val groups = groups()

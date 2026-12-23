@@ -277,13 +277,16 @@ internal class DemoDeck(context: Context, repository: INotificationRepository, p
         }
 
         override fun playPause(card: IslandNotification) = change(card.key) {
-            it.copy(mediaPositionMs = heard(it), mediaIsPlaying = !it.mediaIsPlaying, lastPostedMs = System.currentTimeMillis())
+            it.copy(
+                mediaPositionMs = heard(it), mediaPositionAt = SystemClock.elapsedRealtime(), mediaIsPlaying = !it.mediaIsPlaying,
+                lastPostedMs = System.currentTimeMillis()
+            )
         }
 
         override fun next(card: IslandNotification) = turn(1)
         override fun previous(card: IslandNotification) = turn(-1)
         override fun seek(card: IslandNotification, ms: Long) =
-            change(card.key) { it.copy(mediaPositionMs = ms, lastPostedMs = System.currentTimeMillis()) }
+            change(card.key) { it.copy(mediaPositionMs = ms, mediaPositionAt = SystemClock.elapsedRealtime(), lastPostedMs = System.currentTimeMillis()) }
 
         override fun reply(card: IslandNotification, action: IslandNotificationAction, text: String): Boolean {
             scope.launch {
@@ -350,7 +353,7 @@ internal class DemoDeck(context: Context, repository: INotificationRepository, p
         val song = Songs[track]
         return card(DemoKind.Music.name, IslandMode.Music, song.title, song.by).copy(
             icon = DemoArt.app(0xFFE8486A.toInt(), "\u266B"), largeIcon = DemoArt.cover(song.from, song.to), mediaIsPlaying = true,
-            mediaDurationMs = song.length, mediaPositionMs = song.length / 3, lastPostedMs = System.currentTimeMillis()
+            mediaDurationMs = song.length, mediaPositionMs = song.length / 3, mediaPositionAt = SystemClock.elapsedRealtime(), lastPostedMs = System.currentTimeMillis()
         )
     }
 
