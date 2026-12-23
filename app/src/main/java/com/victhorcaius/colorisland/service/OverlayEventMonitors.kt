@@ -81,7 +81,7 @@ internal class OverlayEventMonitors(
             repository = repository,
             enabled = {
                 val s = settings()
-                s.enabled && s.detectTransfersBySpeed &&
+                s.enabled &&
                     (s.isEventEnabled(IslandEvent.DOWNLOAD.id) ||
                         s.isEventEnabled(IslandEvent.UPLOAD.id))
             }

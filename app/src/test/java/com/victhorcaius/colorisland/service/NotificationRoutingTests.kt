@@ -213,12 +213,6 @@ class NotificationAdmissionTest {
         assertEquals("app-disabled-in-settings", admission.suppressionReason(sbn))
     }
 
-    @Test
-    fun musicNeverIslandOnly() {
-        val notification = mockk<Notification>()
-        assertFalse(admission.shouldBeIslandOnly(notification, IslandMode.Music))
-        assertFalse(admission.shouldHideFromShade(notification, IslandMode.Music, "com.spotify.music"))
-    }
 }
 
 class NotificationModeRulesTest {

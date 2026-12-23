@@ -38,6 +38,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -251,6 +254,33 @@ internal fun StepSlider(
             )
         }
     }
+}
+
+/** A slider with a step back and a step on beside it. [onChange] follows the finger. */
+@Composable
+internal fun FineSlider(title: String, shown: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+    val c = LocalAppColors.current
+    Column(Modifier.padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(title, style = AppType.row, color = c.ink, modifier = Modifier.weight(1f))
+            Text(shown, style = AppType.row, color = c.accent)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Nudge(Icons.Rounded.Remove, title, value > range.first) { onChange(value - 1) }
+            StepSlider(value, range, title, onChange, Modifier.weight(1f), onChange)
+            Nudge(Icons.Rounded.Add, title, value < range.last) { onChange(value + 1) }
+        }
+    }
+}
+
+@Composable
+private fun Nudge(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalAppColors.current
+    Box(
+        Modifier.size(38.dp).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(c.paneSunk).glassRim(19.dp, c)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, label, Modifier.size(18.dp), c.ink) }
 }
 
 @Composable

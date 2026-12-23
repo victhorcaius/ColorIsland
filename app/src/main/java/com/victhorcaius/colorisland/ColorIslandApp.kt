@@ -10,6 +10,7 @@ package com.victhorcaius.colorisland
 import android.app.Application
 import android.os.Build
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
+import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.RootShell
@@ -39,6 +40,7 @@ class ColorIslandApp : Application() {
         DoNotDisturbState.init(this)
         installCrashLogger()
         bypassHiddenApis()
+        ModuleLink.side = ListenerCare
         ModuleLink.start(this, settingsRepository, appScope)
     }
 

@@ -26,7 +26,7 @@ import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandTimings
-import com.victhorcaius.colorisland.util.postSystemEvent
+import com.victhorcaius.colorisland.data.postSystemEvent
 import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runCatchingLogged
 
@@ -276,7 +276,9 @@ class SystemEventReceiver(
     }
 
     private fun scheduleWarningRemoval(category: String) {
-        postUnlessExpanded(settingsProvider().batteryWarningMs.toLong()) {
+        // Low battery and a full one are not over after a few seconds
+        if (settingsProvider().idleTimeoutNever) return
+        postUnlessExpanded(IslandTimings.BATTERY_WARNING_CARD_MS) {
             val card = notificationRepository.notifications.value.firstOrNull { it.key == "system_battery" }
             if (card?.category == category) notificationRepository.removeNotification("system_battery")
         }
@@ -367,8 +369,10 @@ class SystemEventReceiver(
         val status = intentToUse?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
 
         val isFull = status == BatteryManager.BATTERY_STATUS_FULL
+        // With auto-hide off the card is there as long as the charger is, and counts along
+        val stays = settingsProvider().idleTimeoutNever
         val isPlugEvent = event == "plugged_in" && !isFull
-        if (!isFull && !isPlugEvent) {
+        if (!isFull && !isPlugEvent && !stays) {
             // Charging, not full, no plug event: no card
             // Clears the brief plugged-in card once over, unless it is open in the expanded island (the held timer
             // clears it after)
@@ -405,10 +409,12 @@ class SystemEventReceiver(
             wantsExpand = autoExpand
         )
 
-        if (isPlugEvent) {
+        if (isPlugEvent && !stays) {
             val gen = ++powerEventGen
-            pluggedInCardUntil = System.currentTimeMillis() + PLUGGED_IN_DISPLAY_MS
-            postUnlessExpanded(PLUGGED_IN_DISPLAY_MS + 100L) {
+            // Gone a moment before the island would put it away, so that it does not leave a ring behind
+            val shownFor = maxOf(PLUGGED_IN_DISPLAY_MS, settingsProvider().idleTimeoutMs - 400L)
+            pluggedInCardUntil = System.currentTimeMillis() + shownFor
+            postUnlessExpanded(shownFor + 100L) {
                 // Still on the charger: the brief card is over, clear it (or show "fully charged")
                 if (gen == powerEventGen && isCurrentlyCharging) {
                     pluggedInCardUntil = 0L

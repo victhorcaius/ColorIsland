@@ -1,0 +1,68 @@
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ *
+ * Part of ColorIsland, not of the original app.
+ */
+
+package com.victhorcaius.colorisland.island
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HoleTest {
+    @Test
+    fun `the place ColorOS keeps is taken as it is`() {
+        val hole = Hole.fromProperty("589,51:667,129", 1256, 1256)!!
+        assertEquals(628f, hole.centreX, 0.01f)
+        assertEquals(90f, hole.centreY, 0.01f)
+        assertEquals(78f, hole.size, 0.01f)
+    }
+
+    @Test
+    fun `a lower screen resolution scales it`() {
+        val hole = Hole.fromProperty("589,51:667,129", 942, 1256)!!
+        assertEquals(471f, hole.centreX, 0.01f)
+        assertEquals(58.5f, hole.size, 0.01f)
+    }
+
+    @Test
+    fun `nonsense is no hole`() {
+        for (text in listOf(null, "", "0,0:0,0", "abc", "1,2", "a,b:c,d", "0,0:1256,100", "600,900:680,980", "-1,-1:-1,-1")) {
+            assertNull(text, Hole.fromProperty(text, 1256, 1256))
+        }
+    }
+
+    @Test
+    fun `the lens is the round end of a cutout that starts at the edge`() {
+        val hole = Hole.fromCutout(589f, 0f, 667f, 129f, 1256)!!
+        assertEquals(90f, hole.centreY, 0.01f)
+        assertEquals(78f, hole.size, 0.01f)
+        val floating = Hole.fromCutout(589f, 51f, 667f, 129f, 1256)!!
+        assertEquals(hole, floating)
+    }
+
+    @Test
+    fun `the black runs around the whole lens at every size`() {
+        for (percent in listOf(70, 100, 130)) {
+            val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, percent)
+            assertTrue(f.capsuleHeight >= 78f + 2 * 4f)
+            assertTrue(f.dotSize > 78f)
+            assertEquals("centred on the lens", 628f, f.centreX, 0f)
+            assertTrue(f.widths.zipWithNext().all { (a, b) -> a < b })
+        }
+        val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, 100)
+        assertEquals("the widest ColorOS draws", 167f * 3f, f.widths.last(), 0.01f)
+    }
+
+    @Test
+    fun `the user moves it in steps of half a dp`() {
+        val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 1.5f, -2f, 100)
+        assertEquals(632.5f, f.centreX, 0.01f)
+        assertEquals(84f, f.centreY, 0.01f)
+    }
+}

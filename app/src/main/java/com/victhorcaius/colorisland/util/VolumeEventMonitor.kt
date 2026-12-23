@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import com.victhorcaius.colorisland.data.INotificationRepository
+import com.victhorcaius.colorisland.data.postSystemEvent
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
@@ -447,7 +448,6 @@ class VolumeEventMonitor(
     private fun postCard(card: IslandNotification) {
         val settings = settingsProvider()
         if (!settings.enabled || !settings.isEventEnabled(IslandEvent.VOLUME.id)) return
-        if (shadeOpen?.value == true && settings.hideInShade) return
         repository.postSystemEvent(card, IslandEvent.VOLUME.id, settings)
         scheduleDismiss()
     }

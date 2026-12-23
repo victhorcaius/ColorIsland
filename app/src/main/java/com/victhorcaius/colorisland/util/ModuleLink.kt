@@ -21,7 +21,9 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
+import android.service.notification.StatusBarNotification
 import com.victhorcaius.colorisland.BuildConfig
+import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.data.SettingsSource
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.IslandEvent
@@ -57,6 +59,8 @@ object ModuleLink {
         val popups: Boolean = false,
         val stock: Boolean = false,
         val unlock: Boolean = false,
+        /** Can pass notifications on while the app's own listener is not bound. */
+        val relay: Boolean = false,
         /** The hooks come from an older version of this app: they are renewed when the phone starts again. */
         val outdated: Boolean = false,
         /** The hook inside the system server answers too. */
@@ -64,7 +68,9 @@ object ModuleLink {
     )
 
     /** Everything that decides what system UI is asked to do, apart from the settings. */
-    private data class Island(val visible: Boolean = false, val live: Boolean = false, val listening: Boolean = false)
+    private data class Island(
+        val visible: Boolean = false, val live: Boolean = false, val listening: Boolean = false, val relay: Boolean = false
+    )
 
     internal data class Rules(val flags: Int, val popping: Set<String>)
 
@@ -75,6 +81,15 @@ object ModuleLink {
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var app: Context? = null
     private var systemUiUid = -1
+    /** Takes what system UI passes on. */
+    interface ListenerSide {
+        fun relayed(on: Boolean)
+        fun posted(sbn: StatusBarNotification, importance: Int, mayBeHeard: Boolean, wasThere: Boolean)
+        fun removed(key: String, reason: Int)
+    }
+
+    @Volatile var side: ListenerSide? = null
+
     private var link: IBinder? = null
     @Volatile private var server: IBinder? = null
     private var retryMs = RETRY_FIRST_MS
@@ -98,12 +113,20 @@ object ModuleLink {
                 if (systemUiUid >= 0 && getCallingUid() == systemUiUid) UnlockScan.onEvent(data.readInt())
                 return true
             }
+            if (code == LinkContract.TX_POSTED || code == LinkContract.TX_REMOVED) {
+                if (systemUiUid >= 0 && getCallingUid() == systemUiUid) passedOn(code, data)
+                return true
+            }
             if (code != LinkContract.TX_WELCOME) return super.onTransact(code, data, reply, flags)
             if (systemUiUid < 0 || getCallingUid() != systemUiUid) return true
             val binder = data.readStrongBinder()
             val features = data.readInt()
             val version = data.readInt()
-            handler.post { connected(binder, features, version) }
+            val hole = if (data.dataAvail() > 0) data.readString() else null
+            handler.post {
+                app?.let { HoleFinder.learn(it, hole) }
+                connected(binder, features, version)
+            }
             return true
         }
     }
@@ -130,7 +153,10 @@ object ModuleLink {
         }
         scope.launch {
             runSuspendCatchingLogged(TAG, "Rules collector failed") {
-                combine(settings.settings, island) { s, now -> rulesFor(s, now.visible && now.live, now.listening) }
+                combine(settings.settings, island) { s, now ->
+                    val rules = rulesFor(s, now.visible && now.live, now.listening)
+                    if (s.enabled && now.relay) rules.copy(flags = rules.flags or LinkContract.RULE_RELAY) else rules
+                }
                     .distinctUntilChanged()
                     .collect { next ->
                         handler.post {
@@ -144,8 +170,7 @@ object ModuleLink {
     }
 
     internal fun rulesFor(s: ColorIslandSettings, onScreen: Boolean, listening: Boolean): Rules {
-        val showsNotifications = onScreen && listening && s.notificationsEnabled &&
-            s.isEventEnabled(IslandEvent.NOTIFICATION.id)
+        val showsNotifications = onScreen && listening && s.isEventEnabled(IslandEvent.NOTIFICATION.id)
         var flags = 0
         if (s.enabled && s.hideIconsBehindIsland) flags = flags or LinkContract.RULE_HIDE_ICONS
         if (s.enabled && s.blockSystemPopups && showsNotifications) flags = flags or LinkContract.RULE_BLOCK_POPUPS
@@ -180,6 +205,43 @@ object ModuleLink {
             reply.recycle()
             data.recycle()
         }
+    }
+
+    /** Blocking. The system server binds the notification listener anew. */
+    internal fun renewListener(): Boolean {
+        val to = server ?: return false
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            to.transact(LinkContract.TX_RENEW_LISTENER, data, reply, 0) && reply.dataAvail() > 0 && reply.readInt() == 0
+        } catch (e: RemoteException) {
+            AppLogRecorder.w(TAG, "system server did not renew the listener", e)
+            false
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }
+    }
+
+    private fun passedOn(code: Int, data: Parcel) {
+        runCatchingLogged(TAG, "Passed on notification not read") {
+            if (code == LinkContract.TX_REMOVED) {
+                side?.removed(data.readString().orEmpty(), data.readInt())
+            } else {
+                val sbn = StatusBarNotification(data)
+                side?.posted(
+                    sbn, importance = data.readInt(), mayBeHeard = data.readInt() != 0, wasThere = data.readInt() != 0
+                )
+            }
+        }
+    }
+
+    /** System UI takes a notification away for the app while the app's own listener cannot. */
+    fun cancelNotification(key: String) = send(LinkContract.TX_CANCEL) { it.writeString(key) }
+
+    /** The app's own listener is not bound: system UI is to pass notifications on. */
+    fun setRelayWanted(on: Boolean) {
+        if (island.value.relay != on) island.value = island.value.copy(relay = on)
     }
 
     /** Restarts the phone through the system server. False when that hook is not there. */
@@ -271,17 +333,20 @@ object ModuleLink {
             popups = features and LinkContract.FEATURE_POPUPS != 0,
             stock = features and LinkContract.FEATURE_STOCK != 0,
             unlock = features and LinkContract.FEATURE_UNLOCK != 0,
+            relay = features and LinkContract.FEATURE_RELAY != 0,
             outdated = version != BuildConfig.VERSION_CODE
         )
         AppLogRecorder.i(TAG, "system UI hook connected, features=$features")
         sendRules()
         sendCover()
+        side?.relayed(_status.value.relay)
     }
 
     private fun lost() {
         if (link?.isBinderAlive == true) return
         link = null
         _status.value = Status(server = server != null)
+        side?.relayed(false)
         retryMs = RETRY_FIRST_MS
         handler.postDelayed(hello, retryMs)
     }

@@ -8,9 +8,7 @@
 package com.victhorcaius.colorisland.di
 
 import android.content.Context
-import com.victhorcaius.colorisland.data.INotificationHistoryRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
-import com.victhorcaius.colorisland.data.NotificationHistoryRepository
 import com.victhorcaius.colorisland.data.ColorIslandNotificationRepository
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import dagger.Module
@@ -34,10 +32,4 @@ object AppModule {
     @Singleton
     fun provideNotificationRepository(): INotificationRepository =
         ColorIslandNotificationRepository()
-
-    @Provides
-    @Singleton
-    fun provideNotificationHistoryRepository(
-        @ApplicationContext context: Context
-    ): INotificationHistoryRepository = NotificationHistoryRepository(context)
 }

@@ -60,6 +60,8 @@ import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
+import com.victhorcaius.colorisland.island.HoleFinder
+import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
 import com.victhorcaius.colorisland.util.ModuleLink
@@ -216,6 +218,12 @@ internal fun statusText(context: Context, gate: Gate, settings: ColorIslandSetti
     appendLine("Module: ${gate.module}")
     appendLine("Missing: ${gate.missing.ifEmpty { listOf("-") }.joinToString()}")
     if (settings != null) appendLine("On: ${settings.enabled}, off events: ${settings.disabledEvents.joinToString()}")
+    val found = HoleFinder.find(context, HoleFinder.place.value)
+    appendLine("Notifications: ${ListenerCare.path.value}")
+    appendLine("Hole: ${HoleFinder.place.value ?: "-"} -> ${found.hole} (${found.source}), density ${context.resources.displayMetrics.density}")
+    if (settings != null) appendLine(
+        "Island: x ${settings.islandX}, y ${settings.islandY}, ${settings.islandSize}%, auto-hide ${if (settings.idleTimeoutNever) "off" else "${settings.idleTimeoutMs} ms"}"
+    )
     append("Build ${context.packageName} ${Build.VERSION.SECURITY_PATCH}")
 }
 

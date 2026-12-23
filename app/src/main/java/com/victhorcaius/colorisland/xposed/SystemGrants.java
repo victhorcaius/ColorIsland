@@ -80,6 +80,17 @@ final class SystemGrants {
         return failed;
     }
 
+    /** Taken and given again, which makes the system let go of the listener and bind it anew. */
+    static int renewListener(Context context) {
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        ComponentName listener = new ComponentName(LinkContract.APP, LinkContract.LISTENER_SERVICE);
+        return step("notification listener", () -> {
+            XposedHelpers.callMethod(notifications, "setNotificationListenerAccessGranted", listener, false);
+            Thread.sleep(300L);
+            XposedHelpers.callMethod(notifications, "setNotificationListenerAccessGranted", listener, true);
+        });
+    }
+
     private static int step(String name, Step step) {
         try {
             step.run();

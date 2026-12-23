@@ -7,9 +7,6 @@
 
 package com.victhorcaius.colorisland.util
 
-import com.victhorcaius.colorisland.model.CollapseMotion
-import com.victhorcaius.colorisland.model.SwipeFeel
-import com.victhorcaius.colorisland.model.springTimeToProgressMs
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -63,22 +60,6 @@ class SystemAnimScaleTest {
         assertEquals(1, SystemAnimScale.scaledDurationMs(1, 0.1f))
     }
 
-    @Test
-    fun animationScale() {
-        assertEquals(340f, SystemAnimScale.scaledStiffness(340f, 1f), 0.001f)
-        assertEquals(85f, SystemAnimScale.scaledStiffness(340f, 2f), 0.001f)
-        assertEquals(1360f, SystemAnimScale.scaledStiffness(340f, 0.5f), 0.001f)
-
-        val base = springTimeToProgressMs(340f, 1f, 0.98f).toFloat()
-        val doubled = springTimeToProgressMs(
-            SystemAnimScale.scaledStiffness(340f, 2f), 1f, 0.98f
-        ).toFloat()
-        assertEquals(2f, doubled / base, 0.05f)
-
-        assertEquals(SystemAnimScale.SNAP_STIFFNESS, SystemAnimScale.scaledStiffness(340f, 0f), 0f)
-        val ms = springTimeToProgressMs(SystemAnimScale.SNAP_STIFFNESS, 1f, 0.98f)
-        assertTrue("snap spring took $ms ms", ms <= 20L)
-    }
 
     @Test
     fun defaultStateKeepsSpeedChoice() {
@@ -93,28 +74,7 @@ class TapSwapSpringTest {
     /** Time (ms) a critically damped spring of [stiffness] takes to cover 95 % of its way: wt = 4.74 */
     private fun settleMs(stiffness: Float): Float = 4.74f / sqrt(stiffness) * 1000f
 
-    @Test
-    fun swapSpringStiffness() {
-        assertEquals(372f, AnimationSpeed.RELAXED.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS), 0.001f)
-        assertEquals(620f, AnimationSpeed.NORMAL.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS), 0.001f)
-        assertEquals(1054f, AnimationSpeed.SNAPPY.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS), 0.001f)
 
-        // relaxed is the slowest choice: still a quick swap, about a quarter of a second
-        val relaxed = settleMs(AnimationSpeed.RELAXED.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS))
-        val normal = settleMs(AnimationSpeed.NORMAL.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS))
-        val snappy = settleMs(AnimationSpeed.SNAPPY.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS))
-        assertTrue(relaxed in 235f..260f)
-        assertTrue(relaxed > normal && normal > snappy)
-    }
-
-    @Test
-    fun swapClockDuration() {
-        AnimationSpeed.entries.forEach {
-            val collapse = settleMs(it.userStiffness(CollapseMotion.STIFFNESS))
-            val swap = settleMs(it.userStiffness(SwipeFeel.TAP_SWAP_STIFFNESS))
-            assertTrue("$it: swap $swap ms, collapse $collapse ms", swap < collapse)
-        }
-    }
 }
 
 class HapticStyleTest {

@@ -22,11 +22,13 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.R
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
+import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.util.NeighbourApps
 import com.victhorcaius.colorisland.util.RestartHint
 import kotlinx.coroutines.delay
@@ -61,6 +64,7 @@ internal fun SystemTab(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val c = LocalAppColors.current
+    val path by ListenerCare.path.collectAsState()
     var copied by remember { mutableStateOf(false) }
     fun save(block: suspend () -> Unit) { scope.launch { block() } }
 
@@ -89,6 +93,17 @@ internal fun SystemTab(
             moduleOn && !gate.module.outdated
         )
         State(Icons.Rounded.VerifiedUser, R.string.setup_grants, stringResource(R.string.grants_done), gate.missing.isEmpty())
+        State(
+            Icons.Rounded.NotificationsActive, R.string.state_listener,
+            stringResource(
+                when (path) {
+                    ListenerCare.Path.Direct -> R.string.state_listener_direct
+                    ListenerCare.Path.Relay -> R.string.state_listener_relay
+                    ListenerCare.Path.None -> R.string.state_listener_none
+                }
+            ),
+            path != ListenerCare.Path.None
+        )
         LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onSetup)
     }
 

@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.content.res.Resources
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityWindowInfo
-import com.victhorcaius.colorisland.ui.IslandViewModel
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.ShadeDetector
 import com.victhorcaius.colorisland.util.ShadeTitles
@@ -26,7 +25,7 @@ import java.util.Locale
  */
 internal class OverlayShadeTracker(
     private val service: AccessibilityService,
-    private val viewModel: () -> IslandViewModel,
+    private val onChange: (Boolean) -> Unit,
     private val windowPackage: (AccessibilityWindowInfo) -> String?,
 ) {
     internal var shadeOpen = false
@@ -69,7 +68,14 @@ internal class OverlayShadeTracker(
                 "[title=${it.title} active=${it.isActive} focused=${it.isFocused} top=${it.top} bottom=${it.bottom}]"
             }
         )
-        viewModel().setShadeOpen(open)
+        onChange(open)
+    }
+
+    /** The screen went dark and took the shade with it; its window event may come late. */
+    internal fun forget() {
+        if (!shadeOpen) return
+        shadeOpen = false
+        onChange(false)
     }
 
     private fun shadeTitles(): ShadeTitles {

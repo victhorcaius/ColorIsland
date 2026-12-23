@@ -14,9 +14,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.media.session.MediaController
 import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
@@ -25,7 +23,6 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.NotificationListenerService.RankingMap
 import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
-import com.victhorcaius.colorisland.data.INotificationHistoryRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.data.ColorIslandCommand
 import com.victhorcaius.colorisland.data.ColorIslandSettings
@@ -48,7 +45,6 @@ import com.victhorcaius.colorisland.service.NotificationCardReader.readCustomVie
 import com.victhorcaius.colorisland.service.NotificationCardReader.resolveActions
 import com.victhorcaius.colorisland.service.NotificationCardReader.standardActionsOf
 import com.victhorcaius.colorisland.util.ModuleLink
-import com.victhorcaius.colorisland.util.AppEventRules
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.CallCardRules
 import com.victhorcaius.colorisland.util.CallStyleExtras
@@ -56,12 +52,6 @@ import com.victhorcaius.colorisland.util.ClockPackageRules
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.EnvironmentDiagnostics
-import com.victhorcaius.colorisland.util.MediaCardPatch
-import com.victhorcaius.colorisland.util.MediaSessionFallbackRules
-import com.victhorcaius.colorisland.util.MediaSessionWatcher
-import com.victhorcaius.colorisland.util.MediaSnapshot
-import com.victhorcaius.colorisland.util.NotificationCooldownManager
-import com.victhorcaius.colorisland.util.NotificationCountTracker
 import com.victhorcaius.colorisland.util.NotificationFilter
 import com.victhorcaius.colorisland.util.NotificationMediaReader
 import com.victhorcaius.colorisland.util.NotificationTrace
@@ -102,7 +92,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     @Volatile private var currentSettings = ColorIslandSettings.Default
     private val admission by lazy { NotificationAdmission(this) { currentSettings } }
     private val shadeHost = object : ShadeSyncHost {
-        override fun readActive(): Array<StatusBarNotification>? = activeNotifications
+        override fun readActive(): Array<StatusBarNotification>? = inTheShade()
         override var settings: ColorIslandSettings
             get() = currentSettings
             set(value) { currentSettings = value }
@@ -111,7 +101,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         // qualified: the plain name would resolve to this member and call itself
         override fun alreadyShown(sbn: StatusBarNotification) =
             this@ColorIslandNotificationListenerService.alreadyShown(sbn)
-        override fun hideSystemCopy(key: String) = shadeSuppressor.suppress(key)
         override fun dropCard(key: String) = dropStaleCard(key)
         override fun post(sbn: StatusBarNotification, settings: ColorIslandSettings) {
             handleNotificationPosted(sbn, settings, isInitialSync = true)
@@ -127,20 +116,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         CoroutineScope(SupervisorJob() + Dispatchers.Default + coroutineExceptionHandler)
     private val mainScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + coroutineExceptionHandler)
-    private val shadeSuppressor = ShadeSuppressor(
-        scope = mainScope,
-        settings = { currentSettings },
-        readActive = { activeNotifications },
-        cancel = { cancelNotification(it) },
-        clock = SystemClock::elapsedRealtime
-    )
-
     @Inject lateinit var repository: ColorIslandSettingsRepository
     @Inject lateinit var notificationRepository: INotificationRepository
-    @Inject lateinit var historyRepository: INotificationHistoryRepository
-    private val historyRecorder by lazy { NotificationHistoryRecorder(serviceScope) { historyRepository } }
-    private val cooldownReleaseJobs = ConcurrentHashMap<String, Job>()
-    private val dismissedMediaTracks = ConcurrentHashMap<String, String>()
     private val autoExpandSlot = AutoExpandSlot(
         SystemClock::elapsedRealtime, AUTO_EXPAND_DEBOUNCE_MS, AUTO_EXPAND_BURST_MS
     )
@@ -155,6 +132,11 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onCreate() {
         super.onCreate()
+        begin()
+    }
+
+    /** Apart from [onCreate] so that a test can do without the injection. */
+    internal fun begin() {
         AppLogRecorder.restore(applicationContext)
         runCatchingLogged(TAG, "Failed to register view button receiver") {
             ContextCompat.registerReceiver(
@@ -169,24 +151,18 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "Settings collector failed") {
                 var wasEnabled: Boolean? = null
-                repository.listenerSettings.collect { settings ->
+                repository.settings.collect { settings ->
                     currentSettings = settings
-                    if (settings.enabled && wasEnabled == false && isSystemConnected) {
+                    if (settings.enabled && wasEnabled == false && inTheShade() != null) {
                         serviceScope.launch {
                             runSuspendCatchingLogged(TAG, "Shade sync after enabling failed") {
                                 shadeSync.initialSync(trigger = "island enabled", onlyMissing = true)
                             }
                         }
-                        mediaWatcher?.emitActive()
                     }
                     wasEnabled = settings.enabled
                     AppLogRecorder.applySetting(applicationContext, settings.recordLogs)
                     tracer.logRelevantSettings(settings)
-                    if (!settings.enabled || !settings.hideFromNotificationShade) {
-                        shadeSuppressor.forgetKeys()
-                    } else {
-                        shadeSuppressor.dropExpiredKeys()
-                    }
                     if (settings.disabledNotificationPackages.isNotEmpty()) {
                         val currentIslandNotifications = notificationRepository.notifications.value
                         currentIslandNotifications
@@ -196,12 +172,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
-        // The notification-count idle widget counts the shade and the island's own cards
-        serviceScope.launch {
-            runSuspendCatchingLogged(TAG, "Count collector failed") {
-                notificationRepository.notifications.collect { counts.schedule() }
-            }
-        }
         serviceScope.launch {
             runSuspendCatchingLogged(TAG, "Command collector failed") {
                 notificationRepository.commands.collect { command ->
@@ -209,6 +179,11 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
+        val waiting = synchronized(early) {
+            alive = this
+            early.values.toList().also { early.clear() }
+        }
+        waiting.forEach { hand -> runCatchingLogged(TAG, "Early notification not taken") { hand(this) } }
     }
 
     private fun handleCommand(command: ColorIslandCommand) {
@@ -221,13 +196,9 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             }
             is ColorIslandCommand.ReplySent -> {
                 replyGraceUntil[command.key] = SystemClock.elapsedRealtime() + REPLY_GRACE_MS
-                repliedCards.markReplied(command.key, System.currentTimeMillis())
-            }
-            is ColorIslandCommand.ImportShadeNotifications -> {
-                shadeSync.importShadeNotifications()
             }
             is ColorIslandCommand.SyncShade -> {
-                if (isSystemConnected) {
+                if (inTheShade() != null) {
                     serviceScope.launch {
                         runSuspendCatchingLogged(TAG, "Shade sync failed") {
                             shadeSync.initialSync(trigger = "overlay started", onlyMissing = true)
@@ -235,132 +206,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                     }
                 }
             }
-            is ColorIslandCommand.ImportSameAppNotifications -> {
-                shadeSync.importSameAppNotifications(command.packageName)
-            }
-            is ColorIslandCommand.SeekTo -> {
-                media.bestControllerFor(command.packageName)
-                    ?.transportControls
-                    ?.seekTo(command.positionMs)
-            }
-            is ColorIslandCommand.SkipNext -> {
-                mediaControllerFor(command.packageName)?.transportControls?.skipToNext()
-            }
-            is ColorIslandCommand.SkipPrevious -> {
-                mediaControllerFor(command.packageName)?.transportControls?.skipToPrevious()
-            }
-            is ColorIslandCommand.PlayPause -> {
-                val controller = mediaControllerFor(command.packageName)
-                if (controller != null) {
-                    val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
-                    if (isPlaying) {
-                        controller.transportControls.pause()
-                    } else {
-                        controller.transportControls.play()
-                    }
-                }
-            }
-        }
-    }
-
-    /** The named app's session, or any playing one when the command names no app. */
-    private fun mediaControllerFor(packageName: String?): MediaController? =
-        packageName?.let { media.bestControllerFor(it) } ?: media.anyPlayingController()
-
-    private fun stopMediaWatcher() {
-        mediaWatcher?.stop()
-        mediaWatcher = null
-    }
-
-    private var mediaWatcher: MediaSessionWatcher? = null
-
-    private fun startMediaWatcher() {
-        if (mediaWatcher != null) return
-        mediaWatcher = MediaSessionWatcher(
-            context = this,
-            listener = ComponentName(this, ColorIslandNotificationListenerService::class.java),
-            onSnapshot = ::applyMediaSnapshot,
-            onSessionEnded = ::handleMediaSessionEnded
-        ).also { it.start() }
-    }
-
-    private fun handleMediaSessionEnded(token: MediaSession.Token, packageName: String) {
-        dismissedMediaTracks.remove(packageName)
-        notificationRepository.notifications.value
-            .filter {
-                MediaSessionFallbackRules.isSessionCardKey(it.key) &&
-                    it.packageName == packageName &&
-                    (it.mediaToken == null || it.mediaToken == token)
-            }
-            .forEach { notificationRepository.removeNotification(it.key) }
-    }
-
-    private fun applyMediaSnapshot(snapshot: MediaSnapshot) {
-        if (!currentSettings.enabled) return
-        val currentCards = notificationRepository.notifications.value
-        val matches = currentCards.filter { MediaCardPatch.appliesTo(it, snapshot) }
-        if (matches.isNotEmpty()) {
-            matches.forEach { card ->
-                if (MediaSessionFallbackRules.shouldRemoveSessionCard(card, snapshot)) {
-                    dismissedMediaTracks.remove(snapshot.packageName)
-                    notificationRepository.removeNotification(card.key)
-                } else {
-                    notificationRepository.updateNotification(card.key) { old ->
-                        MediaCardPatch.apply(old, snapshot)
-                    }
-                }
-            }
-            return
-        }
-        val dismissedTitle = dismissedMediaTracks[snapshot.packageName]
-        if (snapshot.isSessionInactive || (dismissedTitle != null && snapshot.title != null && snapshot.title != dismissedTitle)) {
-            dismissedMediaTracks.remove(snapshot.packageName)
-        }
-        if (MediaSessionFallbackRules.shouldCreateFallbackCard(
-                snapshot = snapshot,
-                existingNotifications = currentCards,
-                dismissedTitle = dismissedMediaTracks[snapshot.packageName],
-                ownPackage = packageName,
-                serviceEnabled = currentSettings.enabled,
-                musicDisabledEverywhere = currentSettings.isEventDisabledEverywhere(IslandEvent.MUSIC.id),
-                disabledPackages = currentSettings.disabledNotificationPackages
-            )
-        ) {
-            val controller = media.bestControllerFor(snapshot.packageName)
-            val appLabel = runCatchingLogged(TAG, "GetApplicationLabel failed") {
-                val appInfo = packageManager.getApplicationInfo(snapshot.packageName, 0)
-                packageManager.getApplicationLabel(appInfo).toString()
-            } ?: snapshot.packageName
-            val launchIntent = controller?.sessionActivity
-                ?: runCatchingLogged(TAG, "GetMediaLaunchIntent failed") {
-                    packageManager.getLaunchIntentForPackage(snapshot.packageName)?.let { intent ->
-                        PendingIntent.getActivity(
-                            this,
-                            snapshot.packageName.hashCode(),
-                            intent,
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        )
-                    }
-                }
-            val nowMs = System.currentTimeMillis()
-            val fallbackCard = IslandNotification(
-                key = MediaSessionFallbackRules.sessionCardKey(snapshot.packageName),
-                packageName = snapshot.packageName,
-                appName = appLabel,
-                title = snapshot.title.orEmpty(),
-                text = snapshot.artist.orEmpty(),
-                timeMillis = nowMs,
-                lastPostedMs = nowMs,
-                icon = icons.app(snapshot.packageName),
-                largeIcon = snapshot.artwork,
-                mediaPositionMs = snapshot.positionMs,
-                mediaDurationMs = snapshot.durationMs,
-                mediaIsPlaying = snapshot.isPlaying,
-                mediaToken = snapshot.sessionToken,
-                mode = IslandMode.Music,
-                contentIntent = launchIntent
-            )
-            notificationRepository.postNotification(fallbackCard, autoExpand = false)
+            else -> Unit
         }
     }
 
@@ -381,7 +227,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             override val isConnected: Boolean get() = isSystemConnected
 
             override fun activeNotifications(): List<StatusBarNotification>? =
-                this@ColorIslandNotificationListenerService.activeNotifications?.toList()
+                inTheShade()?.toList()
 
             override fun endCard(key: String) {
                 callEnded.remove(key)
@@ -398,29 +244,17 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     private var recordingWatchdog: Job? = null
     private var transferExpiryJob: Job? = null
     private val replyGraceUntil = ConcurrentHashMap<String, Long>()
-    private val repliedCards = RepliedCards(REPLY_GRACE_MS)
-    private val replyReader by lazy {
-        SuggestedReplyReader(
-            settings = { currentSettings },
-            repliedCards = repliedCards,
-            repository = { notificationRepository },
-            readActive = { activeNotifications },
-            currentRanking = { currentRanking }
-        )
-    }
 
     private fun startTransferExpirySweep() {
         if (transferExpiryJob?.isActive == true) return
         transferExpiryJob = serviceScope.launch {
             while (true) {
                 delay(30_000L)
-                val minutes = currentSettings.transferExpiryMinutes
                 val keys = TransferExpiry.keysToExpire(
-                    notificationRepository.notifications.value, System.currentTimeMillis(), minutes
+                    notificationRepository.notifications.value, System.currentTimeMillis(), TRANSFER_EXPIRY_MINUTES
                 )
                 keys.forEach { key ->
                     latePictures.cancel(key)
-                    clearSuppressed(key)
                     notificationRepository.removeNotification(key)
                 }
             }
@@ -442,7 +276,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                     continue
                 }
                 val active = runCatchingLogged(TAG, "Recording watchdog could not read notifications") {
-                    activeNotifications?.toList()
+                    inTheShade()?.toList()
                 } ?: continue
                 val activeByKey = active.associateBy { it.key }
                 cards.forEach { card ->
@@ -459,6 +293,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         AppLogRecorder.w("ListenerLifecycle", "listener destroyed (pid=${Process.myPid()})")
+        if (alive === this) alive = null
         try {
             unregisterReceiver(viewButtonReceiver)
         } catch (_: IllegalArgumentException) {
@@ -468,20 +303,14 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         recordingWatchdog?.cancel()
         transferExpiryJob?.cancel()
         recordingWatchdog = null
-        stopMediaWatcher()
         clocks.clear()
         voip.stop()
         isSystemConnected = false
-        ModuleLink.setListening(false)
-        soundPlayer.reset()
+        ListenerCare.bound(this, false)
         autoExpandSlot.reset()
-        cooldownReleaseJobs.values.forEach { it.cancel() }
-        cooldownReleaseJobs.clear()
-        NotificationCooldownManager.clear()
         callPostGuard.clear()
         pendingRemovals.values.forEach { it.cancel() }
         pendingRemovals.clear()
-        shadeSuppressor.clearAll()
         icons.clear()
         serviceScope.cancel()
         mainScope.cancel()
@@ -493,8 +322,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     private val finishedCards = FinishedCardRemover(
         scope = serviceScope,
         repository = { notificationRepository },
-        pendingRemovals = pendingRemovals,
-        clearSuppressed = ::clearSuppressed
+        pendingRemovals = pendingRemovals
     )
 
     private val shownPostTimes = ConcurrentHashMap<String, Long>()
@@ -507,25 +335,16 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     private fun alreadyShown(sbn: StatusBarNotification): Boolean = shownPostTimes[sbn.key] == sbn.postTime
 
     private val appLabels by lazy { AppLabelCache(packageManager) }
-    private val counts by lazy {
-        NotificationCountRefresher(
-            scope = serviceScope,
-            ownPackage = packageName,
-            appLabels = appLabels,
-            isConnected = { isSystemConnected },
-            readShade = { activeNotifications?.toList() },
-            islandNotifications = { notificationRepository.notifications.value }
-        )
-    }
-
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         onNotificationPosted(sbn, null)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) = posted(sbn, rankingMap, null)
+
+    /** [passedOn]: what system UI knows about the notification when it, not the system, delivers it. */
+    private fun posted(sbn: StatusBarNotification, rankingMap: RankingMap?, passedOn: CapturedNotificationRanking?) {
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
-        counts.schedule()
 
         val notification = sbn.notification
         callPostGuard.notePosted(sbn.key, sbn.postTime)
@@ -535,51 +354,18 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             eventFor = ::listenerEventFor
         )
 
-        // Group summaries never reach the island, so the cancel below skips them. Cancel them here.
         val isGroupSummary = NotificationModeRules.isGroupSummary(
             notification.flags, NotificationFilter.isCallNotification(notification)
         )
         if (isGroupSummary) {
-            if (currentSettings.enabled &&
-                currentSettings.hideFromNotificationShade &&
-                sbn.packageName !in currentSettings.disabledNotificationPackages &&
-                NotificationFilter.isThirdPartyApp(
-                    sbn.packageName,
-                    packageManager
-                )
-            ) {
-                shadeSuppressor.suppress(sbn.key)
-            }
-            tracer.traceStage(sbn, "DROPPED", "stage=group-summary shadeCancel=${currentSettings.hideFromNotificationShade}")
+            tracer.traceStage(sbn, "DROPPED", "stage=group-summary")
             pendingRemovals.remove(sbn.key)?.cancel()
             return@runCatchingLogged
         }
 
         // Capture channel sound and ranking synchronously before synchronous cancel removes it from currentRanking
-        val capturedRanking = runCatchingLogged(TAG, "Failed to capture notification ranking") {
-            NotificationSoundPlayer.captureRanking(sbn.key, rankingMap, currentRanking)
-        }
-
-        // Suppress from the shade synchronously, before the coroutine is scheduled
-        try {
-            if (currentSettings.enabled &&
-                currentSettings.hideFromNotificationShade &&
-                !shouldSuppressFromIsland(sbn, rankingMap)
-            ) {
-                val modeQuick = notification.toIslandMode(
-                    sbn,
-                    currentSettings.liveActivitiesEnabled,
-                    currentSettings.navigationEnabled,
-                    currentSettings.deviceType
-                )
-                if (shouldHideFromShade(notification, modeQuick, sbn.packageName)) {
-                    markSuppressed(sbn.key)
-                    tracer.traceStage(sbn, "SHADE-CANCEL", "mode=$modeQuick (island-only, hidden from the system shade)")
-                    runCatchingLogged(TAG, "Immediate cancel failed") { cancelNotification(sbn.key) }
-                }
-            }
-        } catch (e: Exception) {
-            AppLogRecorder.w(TAG, "immediate suppress failed", e)
+        val capturedRanking = passedOn ?: runCatchingLogged(TAG, "Failed to capture notification ranking") {
+            CapturedNotificationRanking.of(sbn.key, rankingMap, currentRanking)
         }
 
         pendingRemovals.remove(sbn.key)?.cancel()
@@ -594,7 +380,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                     return@runSuspendCatchingLogged
                 }
 
-                val settings = repository.listenerSettings.first()
+                val settings = repository.settings.first()
                 currentSettings = settings
                 if (!settings.enabled) {
                     tracer.traceStage(sbn, "DROPPED", "stage=async-settings reason=island-disabled")
@@ -609,7 +395,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
         runCatchingLogged(TAG, "onNotificationRemoved callback failed") {
-        counts.schedule()
         tracer.traceStage(sbn, "SYSTEM-REMOVED", "reason=$reason(${NotificationModeRules.removalReasonName(reason)}) onIsland=${notificationRepository.notifications.value.any { it.key == sbn.key }}")
 
         scheduleRemoval(sbn, reason, "NotificationRemoved handling failed") {
@@ -641,23 +426,11 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runSuspendCatchingLogged
 
                 val now = SystemClock.elapsedRealtime()
-                if (NotificationRemovalRules.isInReplyGrace(now, replyGraceUntil[sbn.key])) {
+                if (now < (replyGraceUntil[sbn.key] ?: 0L)) {
                     return@runSuspendCatchingLogged
                 }
                 replyGraceUntil.remove(sbn.key)
-                repliedCards.forget(sbn.key)
-                val lastSuppressedTime = shadeSuppressor.lastMarked(sbn.key)
-                val isRecentInitialSuppression = NotificationRemovalRules.isRecentlyMarked(
-                    now, lastSuppressedTime, NotificationRemovalRules.INITIAL_SUPPRESSION_WINDOW_MS
-                )
-
-                if (NotificationRemovalRules.isOwnRecentCancel(reason, isRecentInitialSuppression)) {
-                    // Suppressed from the shade less than 1.5 s ago
-                    return@runSuspendCatchingLogged
-                }
-
                 forgetExtras()
-                clearSuppressed(sbn.key)
                 clocks.forgetRecording(sbn.key)
                 NotificationViewInspector.forget(sbn.key)
                 callEnded.remove(sbn.key, endedAtMs)
@@ -670,16 +443,10 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     private fun endSupersededRecordingCard(sbn: StatusBarNotification) {
         val held = notificationRepository.notifications.value
             .firstOrNull { it.key == sbn.key && it.mode == IslandMode.ScreenRecording } ?: return
-        val modeNow = sbn.notification.toIslandMode(
-            sbn,
-            currentSettings.liveActivitiesEnabled,
-            currentSettings.navigationEnabled,
-            currentSettings.deviceType
-        )
+        val modeNow = sbn.notification.toIslandMode(sbn)
         if (modeNow == IslandMode.ScreenRecording) return
         tracer.traceStage(sbn, "ISLAND-REMOVED", "reason=recording-ended-by-repost heldMode=${held.mode} newMode=$modeNow")
         pendingRemovals.remove(sbn.key)?.cancel()
-        clearSuppressed(sbn.key)
         clocks.forgetRecording(sbn.key)
         notificationRepository.removeNotification(sbn.key)
     }
@@ -687,7 +454,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     // Keep the no-arg override as a fallback (some OEMs may only call this one).
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         runCatchingLogged(TAG, "onNotificationRemoved fallback callback failed") {
-        counts.schedule()
         scheduleRemoval(sbn, reason = null, "NotificationRemoved (no reason) handling failed")
         }
     }
@@ -695,17 +461,14 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     override fun onListenerConnected() {
         super.onListenerConnected()
         isSystemConnected = true
-        ModuleLink.setListening(true)
-        counts.schedule()
+        ListenerCare.bound(this, true)
         AppLogRecorder.i(
             "ListenerLifecycle",
             "onListenerConnected pid=${Process.myPid()} " +
                 EnvironmentDiagnostics.snapshot(this)
         )
-        voip.start()
-        startRecordingWatchdog()
-        startTransferExpirySweep()
-        startMediaWatcher()
+        passedOnNow.clear()
+        startLookouts()
         try {
             serviceScope.launch {
                 runSuspendCatchingLogged(TAG, "ListenerConnected failed") {
@@ -719,9 +482,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         isSystemConnected = false
-        ModuleLink.setListening(false)
-        NotificationCountTracker.clear()
-        stopMediaWatcher()
+        ListenerCare.bound(this, false)
         AppLogRecorder.w(
             "ListenerLifecycle",
             "onListenerDisconnected: the system unbound the listener, requesting a rebind. While it is disconnected no notification or call reaches the island. " +
@@ -740,18 +501,16 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         }
     }
 
-    override fun onNotificationRankingUpdate(rankingMap: RankingMap) {
-        runCatchingLogged(TAG, "Notification ranking update failed") {
-            super.onNotificationRankingUpdate(rankingMap)
-            replyReader.refresh(rankingMap)
-        }
+    private fun startLookouts() {
+        voip.start()
+        startRecordingWatchdog()
+        startTransferExpirySweep()
     }
 
     /** A card whose notification is gone from the shade: stops what was still waiting on its key. */
     private fun dropStaleCard(key: String) {
         pendingRemovals.remove(key)?.cancel()
         latePictures.cancel(key)
-        clearSuppressed(key)
         clocks.forgetRecording(key)
     }
 
@@ -774,16 +533,9 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         }
 
         val extras = notification.extras
-        val mode = notification.toIslandMode(
-            sbn,
-            settings.liveActivitiesEnabled,
-            settings.navigationEnabled,
-            settings.deviceType
-        )
-        if (isThrottledByCooldown(sbn, settings, mode, isInitialSync)) return
+        val mode = notification.toIslandMode(sbn)
 
         val shouldIslandOnly = shouldBeIslandOnly(notification, mode)
-        val removedFromShade = hideFromShade(sbn, notification, settings, mode, shouldIslandOnly)
 
         val mediaInfo = if (mode == IslandMode.Music) media.findInfo(notification, sbn.packageName) else null
         val appName = postingAppName(sbn)
@@ -792,7 +544,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
         val existingNotif = notificationRepository.notifications.value.find { it.key == sbn.key
             || (it.mode == IslandMode.IncomingCall && it.packageName == sbn.packageName) }
-        val isMiuiRom = OemDeviceRules.isMiuiOrHyperOs(settings.deviceType)
+        val isMiuiRom = OemDeviceRules.isMiuiOrHyperOs(null)
         val baseActions = (standardActionsOf(icons, sbn, notification,
             mode) + if (isMiuiRom) miuiFocusActions(extras) else emptyList())
             .distinctBy { it.title.trim().lowercase() to it.pendingIntent }
@@ -836,7 +588,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
         tracer.traceStage(
             sbn, "ISLAND-POST",
-            "mode=$mode islandOnly=$shouldIslandOnly removedFromShade=$removedFromShade new=$isNewNotif" +
+            "mode=$mode islandOnly=$shouldIslandOnly new=$isNewNotif" +
                 " ringing=$isNowRinging initialSync=$isInitialSync" +
                 " autoExpandSetting=${settings.autoExpandOnNotification}"
         )
@@ -874,26 +626,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             capturedRanking = capturedRanking
         )
         val card = buildParams
-        val updatedAlert = existingNotif != null && PostedNotificationRules.isUpdatedAlert(
-            existingTimeMillis = existingNotif.timeMillis,
-            existingTitle = existingNotif.title,
-            existingText = existingNotif.text,
-            newTimeMillis = computedTimeMillis,
-            newTitle = notifTitle,
-            newText = notifText,
-            onlyAlertOnce = (notification.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0,
-            repostOfShownPost = repostOfShownPost
-        )
-        val cardToPost = if (mode == IslandMode.Notification) {
-            card.copy(
-                suggestedReplies = replyReader.repliesFor(notification, sbn.key, sbn.postTime),
-                systemCopyAction = replyReader.copyActionFor(sbn.key)
-            )
-        } else {
-            card
-        }
         notificationRepository.postNotification(
-            cardToPost,
+            card,
             autoExpand = shouldAutoExpand(
                 sbn, settings, mode, isMiuiRom, isInitialSync, repostOfShownPost, shouldIslandOnly,
                 timerJustFinished, capturedRanking
@@ -901,8 +635,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         )
 
         afterPost(
-            content, settings, isInitialSync, removedFromShade, isNewNotif, shouldIslandOnly, timer.viewRunningMs,
-            capturedRanking = capturedRanking, updatedAlert = updatedAlert
+            content, isInitialSync, timer.viewRunningMs
         )
     }
 
@@ -968,14 +701,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     private fun afterPost(
         content: PostedContent,
-        settings: ColorIslandSettings,
         isInitialSync: Boolean,
-        removedFromShade: Boolean,
-        isNewNotif: Boolean,
-        shouldIslandOnly: Boolean,
-        timerViewRunningMs: Long?,
-        capturedRanking: CapturedNotificationRanking? = null,
-        updatedAlert: Boolean = false
+        timerViewRunningMs: Long?
     ) {
         val sbn = content.sbn
         val notification = content.notification
@@ -986,26 +713,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             latePictures.schedule(sbn, notification, content.text)
         }
 
-        if (settings.enableNotificationHistory && mode != IslandMode.Music) {
-            historyRecorder.save(
-                sbn, notification, settings, mode, content.appName, content.title, content.text, content.timeMillis,
-                content.actions
-            )
-        }
-
-        // The island only makes a sound when it replaces the system notification
-        val isRecordingEvent = mode == IslandMode.ScreenRecording || mode == IslandMode.AudioRecording ||
-            isRecordingNotification(sbn, notification)
-        if (PostedNotificationRules.shouldPlayIslandSound(
-                isInitialSync, removedFromShade, isNewNotif, mode, shouldIslandOnly, isRecordingEvent, updatedAlert
-            )
-        ) {
-            soundPlayer.play(sbn, capturedRanking)
-        }
-
         when (mode) {
             IslandMode.Music -> {
-                dismissedMediaTracks.remove(sbn.packageName)
                 replacePreviousMusicCard(sbn)
             }
             IslandMode.IncomingCall -> finishIncomingCallPost(sbn, notification)
@@ -1016,45 +725,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             IslandMode.Timer -> finishedCards.scheduleFinishedTimerRemoval(sbn, notification, timerViewRunningMs)
             else -> Unit
         }
-    }
-
-    private fun isThrottledByCooldown(
-        sbn: StatusBarNotification,
-        settings: ColorIslandSettings,
-        mode: IslandMode,
-        isInitialSync: Boolean
-    ): Boolean {
-        val extras = sbn.notification.extras
-        // Quiet imports of what is already in the shade are not new alerts
-        val cooldownText = "${extras.getCharSequence(Notification.EXTRA_TITLE)} ${extras.getCharSequence(Notification.EXTRA_TEXT)}".lowercase()
-        val transferRelated = TransferClassifier.isCooldownExemptTransfer(sbn.packageName, cooldownText)
-        if (!isInitialSync && NotificationCooldownManager.shouldThrottle(sbn, settings, mode,
-            transferRelated = transferRelated)) {
-            scheduleCooldownRelease(sbn.packageName, settings.notificationCooldownDurationMinutes)
-            tracer.traceStage(
-                sbn, "DROPPED",
-                "stage=cooldown-throttle reason=anti-spam threshold=${settings.notificationCooldownThreshold}" +
-                    " durationMin=${settings.notificationCooldownDurationMinutes} (buffered, released after the cooldown)"
-            )
-            return true
-        }
-        return false
-    }
-
-    private fun hideFromShade(
-        sbn: StatusBarNotification,
-        notification: Notification,
-        settings: ColorIslandSettings,
-        mode: IslandMode,
-        shouldIslandOnly: Boolean
-    ): Boolean {
-        val removedFromShade = settings.hideFromNotificationShade &&
-            shouldIslandOnly &&
-            shouldHideFromShade(notification, mode, sbn.packageName)
-        if (removedFromShade) {
-            shadeSuppressor.suppress(sbn.key)
-        }
-        return removedFromShade
     }
 
     private fun readPictures(
@@ -1094,7 +764,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         )
         replaced.forEach { oldKey ->
             pendingRemovals.remove(oldKey)?.cancel()
-            clearSuppressed(oldKey)
             voip.forgetPromoted(oldKey)
             notificationRepository.removeNotification(oldKey)
         }
@@ -1214,19 +883,10 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         shouldIslandOnly = shouldIslandOnly,
         autoExpandOnNotification = settings.autoExpandOnNotification,
         mayAutoExpand = {
-            AppEventRules.mayAutoExpand(
-                globalAutoExpand = settings.autoExpandOnNotification,
-                noAutoExpandPackages = settings.noAutoExpandPackages,
-                autoExpandPackages = settings.autoExpandPackages,
-                noExpandPackages = settings.noExpandPackages,
-                packageName = sbn.packageName,
-                mode = mode,
-                isLoud = !(mode == IslandMode.Notification &&
-                    isSilentNotification(sbn, capturedRanking = capturedRanking))
-            )
+            !(mode == IslandMode.Notification && isSilentNotification(sbn, capturedRanking = capturedRanking))
         },
         quietedByDnd = {
-            val quieted = !settings.autoExpandDuringDnd && isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
+            val quieted = isBlockedByDoNotDisturb(sbn, capturedRanking = capturedRanking)
             if (quieted) tracer.traceStage(sbn, "NO-AUTO-EXPAND", "stage=do-not-disturb mode=$mode")
             quieted
         },
@@ -1245,7 +905,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         voip.onVoipCallPost(sbn.key)
         if (notification.isCallEnded()) {
             pendingRemovals.remove(sbn.key)?.cancel()
-            clearSuppressed(sbn.key)
             callEnded.remove(sbn.key)
         }
     }
@@ -1279,9 +938,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     private fun listenerEventFor(notification: Notification, mode: IslandMode, packageName: String): IslandEvent? =
         admission.listenerEventFor(notification, mode, packageName)
 
-    private fun shouldHideFromShade(notification: Notification, mode: IslandMode, packageName: String): Boolean =
-        admission.shouldHideFromShade(notification, mode, packageName)
-
     internal fun shouldBeIslandOnly(notification: Notification, mode: IslandMode): Boolean =
         admission.shouldBeIslandOnly(notification, mode)
 
@@ -1291,43 +947,20 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     private fun forceCancelNotification(key: String) {
         // This is an explicit user action, so the island copy must disappear as well
-        if (MediaSessionFallbackRules.isSessionCardKey(key)) {
-            val card = notificationRepository.notifications.value.firstOrNull { it.key == key }
-            val pkg = card?.packageName ?: key.removePrefix(MediaSessionFallbackRules.SESSION_KEY_PREFIX)
-            val title = card?.title
-            if (!title.isNullOrBlank()) {
-                dismissedMediaTracks[pkg] = title
-            }
-        }
         callPostGuard.noteRemoved(key, System.currentTimeMillis())
         latePictures.cancel(key)
-        clearSuppressed(key)
         try {
-            cancelNotification(key)
+            if (isSystemConnected) cancelNotification(key) else ModuleLink.cancelNotification(key)
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "forceCancel failed", e)
         }
         notificationRepository.removeNotification(key)
     }
 
-    private fun isRecordingNotification(sbn: StatusBarNotification, notification: Notification): Boolean {
-        val extras = notification.extras
-        val text = "${extras?.getCharSequence(Notification.EXTRA_TITLE)} ${extras?.getCharSequence(Notification.EXTRA_TEXT)} " +
-            "${extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)}"
-        val device = OemDeviceRules.resolveEffectiveDevice(currentSettings.deviceType)
-        val keywords = OemDeviceRules.keywordsTrusted(notification)
-        return OemDeviceRules.isScreenRecording(sbn.packageName, text, device, keywords) ||
-            OemDeviceRules.isAudioRecording(sbn.packageName, text, keywords)
-    }
-
     private fun removalDelayMs(key: String): Long {
         val card = notificationRepository.notifications.value.firstOrNull { it.key == key }
         return NotificationModeRules.removalDelayMs(card?.mode)
     }
-
-    private fun markSuppressed(key: String) = shadeSuppressor.mark(key)
-
-    private fun clearSuppressed(key: String) = shadeSuppressor.clear(key)
 
     private val icons by lazy { NotificationIconLoader(applicationContext) }
 
@@ -1336,32 +969,76 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             ColorIslandNotificationListenerService::class.java))
     }
 
-    private val soundPlayer by lazy {
-        NotificationSoundPlayer(applicationContext, { currentSettings }, { currentRanking },
-            { sbn, captured -> isBlockedByDoNotDisturb(sbn, capturedRanking = captured) })
-    }
-
     private val mediaReader by lazy { NotificationMediaReader(applicationContext) }
 
-    private fun scheduleCooldownRelease(packageName: String, durationMinutes: Int) {
-        // throttled posts arrive on several threads: one release job per app
-        cooldownReleaseJobs.compute(packageName) { _, running ->
-            if (running?.isActive == true) running else serviceScope.launch {
-                delay(durationMinutes * 60_000L)
-                val buffered = NotificationCooldownManager.pollBufferedNotification(packageName)
-                if (buffered != null) {
-                    val current = repository.listenerSettings.first()
-                    if (current.enabled) {
-                        handleNotificationPosted(buffered, current)
-                    }
-                }
-                cooldownReleaseJobs.remove(packageName)
+    // ---- notifications system UI passes on while the system does not bind this listener
+
+    private val passedOnNow = ConcurrentHashMap<String, StatusBarNotification>()
+
+    /** Null when nobody can say: an unbound listener reads an empty shade, and that must not end any card. */
+    private fun inTheShade(): Array<StatusBarNotification>? = when {
+        isSystemConnected -> activeNotifications
+        ListenerCare.path.value == ListenerCare.Path.Relay -> passedOnNow.values.toTypedArray()
+        else -> null
+    }
+
+    private fun takePassedOn(sbn: StatusBarNotification, ranking: CapturedNotificationRanking, wasThere: Boolean) {
+        if (isSystemConnected) return
+        passedOnNow[sbn.key] = sbn
+        startLookouts()
+        if (!wasThere) return posted(sbn, null, ranking)
+        serviceScope.launch {
+            runSuspendCatchingLogged(TAG, "Notification from the shade not taken") {
+                val settings = repository.settings.first()
+                currentSettings = settings
+                if (!settings.enabled || suppressionReasonFor(sbn) != null) return@runSuspendCatchingLogged
+                val mode = sbn.notification.toIslandMode(sbn)
+                // Messages from before are no news any more
+                if (!NotificationModeRules.isPersistent(mode)) return@runSuspendCatchingLogged
+                handleNotificationPosted(sbn, settings, isInitialSync = true, capturedRanking = ranking)
             }
         }
     }
 
+    private fun takeRemoval(key: String, reason: Int) {
+        val sbn = passedOnNow.remove(key) ?: return
+        if (!isSystemConnected) onNotificationRemoved(sbn, null, reason)
+    }
+
     companion object {
         private const val SHOWN_POSTS_MAX = 400
+
+        /** A transfer that has not said anything for this long is taken for dead. */
+        private const val TRANSFER_EXPIRY_MINUTES = 15
+
+        @Volatile private var alive: ColorIslandNotificationListenerService? = null
+
+        /** What system UI passed on before this service was there to take it. */
+        private val early = LinkedHashMap<String, (ColorIslandNotificationListenerService) -> Unit>()
+
+        internal fun passedOn(sbn: StatusBarNotification, importance: Int, mayBeHeard: Boolean, wasThere: Boolean) {
+            val hand = { to: ColorIslandNotificationListenerService ->
+                to.takePassedOn(sbn, CapturedNotificationRanking(importance, mayBeHeard), wasThere)
+            }
+            synchronized(early) {
+                val service = alive
+                if (service == null) {
+                    if (early.size >= EARLY_MAX) early.remove(early.keys.first())
+                    early[sbn.key] = hand
+                    null
+                } else service
+            }?.let(hand)
+        }
+
+        internal fun passedOnRemoval(key: String, reason: Int) {
+            synchronized(early) {
+                early.remove(key)
+                alive
+            }?.takeRemoval(key, reason)
+        }
+
+        private const val EARLY_MAX = 80
+
         @Volatile
         var isSystemConnected: Boolean = false
             private set

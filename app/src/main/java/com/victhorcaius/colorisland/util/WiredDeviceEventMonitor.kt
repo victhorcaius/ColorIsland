@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.victhorcaius.colorisland.data.INotificationRepository
+import com.victhorcaius.colorisland.data.postSystemEvent
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.FallbackTitles
 import com.victhorcaius.colorisland.model.IslandEvent

@@ -31,32 +31,33 @@ object VoipCallDetector {
 
     private val UNMUTE_WORDS = listOf(
         "unmute", "stummschaltung aufheben", "reactivar micr", "activar micr", "réactiver le micro",
-        "取消静音", "ミュート解除", "включить микрофон"
+        "取消静音", "ミュート解除", "включить микрофон", "bỏ tắt tiếng", "bật tiếng", "bật mic", "bật micrô"
     )
     private val MUTE_WORDS = listOf(
-        "mute", "silenciar", "stumm", "couper le micro", "静音", "ミュート", "отключить микрофон", "म्यूट"
+        "mute", "silenciar", "stumm", "couper le micro", "静音", "ミュート", "отключить микрофон", "म्यूट", "tắt tiếng", "tắt mic", "tắt micrô"
     )
     private val SPEAKER_WORDS = listOf(
         "speaker", "loudspeaker", "earpiece", "handset", "altavoz", "lautsprecher", "haut-parleur",
-        "扬声器", "スピーカー", "динамик"
+        "扬声器", "免提", "听筒", "スピーカー", "динамик", "loa"
     )
     private val ANSWER_WORDS = listOf(
         "answer", "accept", "take", "pick up", "responder", "contestar", "annehmen", "décrocher",
         "接听", "応答", "ответить", "answer call", "accept call", "answer the call", "take call",
         "take the call", "answer video call", "answer audio call", "pick up call", "接听电话", "接听通话",
+        "接受", "接通", "接聽", "语音接听", "视频接听", "trả lời", "nghe", "nghe máy", "bắt máy", "chấp nhận",
         "responder llamada", "contestar llamada", "anruf annehmen", "ответить на звонок"
     )
     private val HANGUP_WORDS = listOf(
         "hang up", "hangup", "end call", "end", "leave", "disconnect", "decline", "reject", "hang",
         "colgar", "rechazar", "finalizar", "auflegen", "ablehnen", "raccrocher", "refuser",
-        "挂断", "拒绝", "切断", "拒否", "завершить", "отклонить"
+        "挂断", "拒绝", "拒接", "结束通话", "掛斷", "拒絕", "từ chối", "kết thúc", "cúp máy", "gác máy", "tắt máy", "切断", "拒否", "завершить", "отклонить"
     )
     private val SPEAKER_ACTIVE_WORDS = listOf(
         "earpiece", "handset", "speaker off", "speakerphone off", "turn off speaker", "switch to phone"
     )
     private val CALL_TEXT_WORDS = listOf(
         "ongoing call", "in call", "call in progress", "voice call", "video call", "calling",
-        "llamada", "appel", "anruf", "通话", "通話", "звонок"
+        "llamada", "appel", "anruf", "通话", "通話", "звонок", "cuộc gọi"
     )
 
     private fun containsWord(text: String, word: String): Boolean {

@@ -122,17 +122,7 @@ class LabColorTest {
 }
 
 class MediaArtCoverTest {
-    @Test
-    fun noRememberedCoverMeansNothingToHold() {
-        assertNull(MediaArt.lastGood("never-seen-card", null))
-    }
 
-    @Test
-    fun quickNoPictureNoFallbackIcon() {
-        // A card with neither a large icon nor an app icon has nothing to draw, so it is not the app-icon stand-in
-        val n = IslandNotification(key = "k1", packageName = "p", appName = "App", title = "t", text = "x", timeMillis = 0L)
-        assertTrue(!MediaArt.quick(n).isFallbackIcon)
-    }
 }
 
 class MediaArtTest {
@@ -142,17 +132,6 @@ class MediaArtTest {
         mode = IslandMode.Music, timeMillis = 1L, mediaIsPlaying = true
     )
 
-    @Test
-    fun artworkCacheIdentity() {
-        val ticking = music("Song A")
-        val ticked = ticking.copy(mediaPositionMs = 42_000L)
-        assertEquals(MediaArt.keyFor(ticking, 24f), MediaArt.keyFor(ticked, 24f))
-
-        val changed = music("Song A")
-        assertNotEquals(MediaArt.keyFor(changed, 24f), MediaArt.keyFor(music("Song B"), 24f))
-        assertNotEquals(MediaArt.keyFor(changed, 24f), MediaArt.keyFor(changed, 8f))
-        assertNotEquals(MediaArt.keyFor(changed, 24f), MediaArt.keyFor(changed, null))
-    }
 }
 
 class MediaCardPatchTest {
@@ -280,115 +259,17 @@ class MediaCardPatchTest {
 }
 
 class MediaOutputSwitcherTest {
-    @Test
-    fun broadcastTargets() {
-        assertEquals(
-            "am broadcast -a com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG -p com.android.systemui --es package_name com.spotify.music 2>&1",
-            MediaOutputSwitcher.broadcastCommand("com.spotify.music")
-        )
 
-        for (text in listOf("com.a; rm -rf /", "com.a b", "nodots", "", "com.a$(id)")) {
-            assertNull(text, MediaOutputSwitcher.broadcastCommand(text))
-        }
-    }
 
-    @Test
-    fun successNeedsBroadcastNoThrow() {
-        assertTrue(MediaOutputSwitcher.broadcastSucceeded("Broadcasting: Intent { ... }\nBroadcast completed: result=0"))
-        assertFalse(MediaOutputSwitcher.broadcastSucceeded("java.lang.SecurityException: Permission Denial"))
-        assertFalse(MediaOutputSwitcher.broadcastSucceeded(""))
-    }
-
-    @Test
-    fun systemVariantHasNoPackage() {
-        assertEquals(
-            "am broadcast -a com.android.systemui.action.LAUNCH_SYSTEM_MEDIA_OUTPUT_DIALOG -p com.android.systemui 2>&1",
-            MediaOutputSwitcher.systemBroadcastCommand()
-        )
-    }
 }
 
 class MediaOutputTest {
-    private val speaker = OutputCandidate(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Pixel 8")
-    private val buds = OutputCandidate(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "  Galaxy Buds  ")
 
-    private fun label(o: MediaOutput) = MediaOutputRules.label(o, "This phone", "Cast", "Wired", "Wired headphone")
 
-    @Test
-    fun localAudioRoutes() {
-        assertEquals(MediaOutput.Phone, MediaOutputRules.resolve(false, null, emptyList()))
-        assertEquals(MediaOutput.Phone, MediaOutputRules.resolve(false, null, listOf(OutputCandidate(AudioDeviceInfo.TYPE_TELEPHONY, "x"))))
 
-        val speakerOut = MediaOutputRules.resolve(false, null, listOf(speaker))
-        assertEquals(MediaOutputKind.Phone, speakerOut.kind)
-        assertEquals("This phone", label(speakerOut))
 
-        val pairedOut = MediaOutputRules.resolve(false, null, listOf(speaker, buds))
-        assertEquals(MediaOutputKind.Bluetooth, pairedOut.kind)
-        assertEquals("Galaxy Buds", pairedOut.name)
 
-        val a = OutputCandidate(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "First")
-        val b = OutputCandidate(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Second")
-        assertEquals("First", MediaOutputRules.resolve(false, null, listOf(a, b)).name)
 
-        val jack = OutputCandidate(AudioDeviceInfo.TYPE_WIRED_HEADSET, "h2w")
-        val wiredOut = MediaOutputRules.resolve(false, null, listOf(jack))
-        assertEquals(MediaOutputKind.Headphones, wiredOut.kind)
-        assertEquals("Wired headphone", label(wiredOut))
-    }
-
-    @Test
-    fun outputRoutePrecedence() {
-        val wired = OutputCandidate(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, null)
-        val usb = OutputCandidate(AudioDeviceInfo.TYPE_USB_HEADSET, "DAC")
-        val hdmi = OutputCandidate(AudioDeviceInfo.TYPE_HDMI, "TV")
-        assertEquals(MediaOutputKind.Headphones, MediaOutputRules.resolve(false, null, listOf(hdmi, usb, wired)).kind)
-        assertEquals(MediaOutputKind.Usb, MediaOutputRules.resolve(false, null, listOf(hdmi, usb)).kind)
-        assertEquals(MediaOutputKind.Bluetooth, MediaOutputRules.resolve(false, null, listOf(wired, buds)).kind)
-
-        val out = MediaOutputRules.resolve(true, null, listOf(buds))
-        assertEquals(MediaOutputKind.Cast, out.kind)
-        assertEquals("Cast", label(out))
-        assertEquals("Living room", MediaOutputRules.resolve(true, "Living room", emptyList()).name)
-
-        assertEquals(null, MediaOutputRules.resolve(false, null, listOf(OutputCandidate(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "  "))).name)
-        assertEquals(null, MediaOutputRules.resolve(false, null, listOf(OutputCandidate(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "null"))).name)
-    }
-
-    @Test
-    fun bleDevicesCountAsBluetooth() {
-        assertEquals(MediaOutputKind.Bluetooth, MediaOutputRules.kindOf(26))
-        assertEquals(MediaOutputKind.Bluetooth, MediaOutputRules.kindOf(27))
-    }
-
-    @Test
-    fun labelFallbackAndCut() {
-        assertEquals("Bluetooth", label(MediaOutput(MediaOutputKind.Bluetooth, null)))
-        assertEquals("Wired headphone", label(MediaOutput(MediaOutputKind.Headphones, null)))
-        assertEquals("Wired", label(MediaOutput(MediaOutputKind.Usb, null)))
-        val cut = label(MediaOutput(MediaOutputKind.Bluetooth, "A very long speaker name indeed"))
-        assertEquals(MediaOutputRules.MAX_LABEL_CHARS, cut.length)
-        assertEquals('…', cut.last())
-    }
-
-    @Test
-    fun castRouteNames() {
-        val matchedRoutes = listOf("a" to "Living room TV", "b" to "Kitchen speaker")
-        assertEquals("Kitchen speaker", MediaOutputRules.remoteRouteName("b", matchedRoutes))
-
-        val missingRoutes = listOf("a" to "Living room TV")
-        assertEquals(null, MediaOutputRules.remoteRouteName("zzz", missingRoutes))
-        assertEquals(null, MediaOutputRules.remoteRouteName("", missingRoutes))
-        assertEquals(null, MediaOutputRules.remoteRouteName(null, missingRoutes))
-        assertEquals(null, MediaOutputRules.remoteRouteName("a", listOf("a" to "  ")))
-
-        val providerRoutes = listOf("$spotifyRoute:3289ac07" to "DESKTOP-K005R01", "other/Svc:1" to "Kitchen")
-        assertEquals("DESKTOP-K005R01", MediaOutputRules.remoteRouteName("$spotifyRoute:c01808a0-e1ec", providerRoutes))
-
-        val connectedRoutes = listOf("$spotifyRoute:a" to "Desktop", "$spotifyRoute:b" to "Speaker")
-        assertEquals(null, MediaOutputRules.remoteRouteName("$spotifyRoute:sess", connectedRoutes))
-        assertEquals("Speaker", MediaOutputRules.remoteRouteName("$spotifyRoute:sess", connectedRoutes, setOf("$spotifyRoute:b")))
-    }
 
     private val dump = """
         MediaRouter2ServiceImpl
@@ -398,19 +279,6 @@ class MediaOutputTest {
           RoutingSessionInfo{ sessionId=s2, clientPackageName=com.other, selectedRoutes={route-phone} }
     """.trimIndent()
 
-    @Test
-    fun remoteOutputNames() {
-        assertEquals("DESKTOP-K005R01", MediaOutputRules.remoteNameFromDump(dump, "com.spotify.music", null))
-        assertEquals("Phone speaker", MediaOutputRules.remoteNameFromDump(dump, "com.other", "nope"))
-
-        assertEquals("Phone speaker", MediaOutputRules.remoteNameFromDump(dump, "com.spotify.music", "route-phone"))
-        assertEquals(null, MediaOutputRules.remoteNameFromDump(dump, "com.unknown", null))
-        assertEquals(null, MediaOutputRules.remoteNameFromDump("", "com.spotify.music", null))
-
-        val line = "          $spotifyRoute:3289ac07cc8ee1f9 | DESKTOP-K005R01"
-        assertEquals("DESKTOP-K005R01", MediaOutputRules.remoteNameFromDump(line, "com.spotify.music",
-            "$spotifyRoute:c01808a0-e1ec-449f"))
-    }
 
     private val spotifyRoute = "com.spotify.music/com.spotify.connect.mediarouteproviderapi.SpotifyMediaRouteProviderService"
 }

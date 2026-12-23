@@ -15,6 +15,4 @@ object AppComponents {
     const val MAIN_ACTIVITY = "com.victhorcaius.colorisland.MainActivity"
     const val OVERLAY_SERVICE = "com.victhorcaius.colorisland.service.ColorIslandOverlayService"
     const val LISTENER_SERVICE = "com.victhorcaius.colorisland.service.ColorIslandNotificationListenerService"
-    const val TIMER_RECEIVER = "com.victhorcaius.colorisland.receiver.TimerActionReceiver"
-    const val STOPWATCH_RECEIVER = "com.victhorcaius.colorisland.receiver.StopwatchActionReceiver"
 }

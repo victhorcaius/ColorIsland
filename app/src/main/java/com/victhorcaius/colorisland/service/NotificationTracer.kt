@@ -28,12 +28,8 @@ internal class NotificationTracer {
 
     fun logRelevantSettings(s: ColorIslandSettings) {
         if (!AppLogRecorder.isRecording) return
-        val signature = "enabled=${s.enabled} hideFromShade=${s.hideFromNotificationShade}" +
-            " disabledPackages=${s.disabledNotificationPackages.sorted()}" +
-            " disabledEvents=${s.disabledEvents.sorted()} disabledEventsLandscape=${s.disabledEventsLandscape.sorted()}" +
-            " cooldown=${s.enableNotificationCooldown}(threshold=${s.notificationCooldownThreshold}," +
-            "minutes=${s.notificationCooldownDurationMinutes},excluded=${s.notificationCooldownExcludedPackages.sorted()})" +
-            " showInLandscape=${s.showInLandscape} showOnLockScreen=${s.showOnLockScreen} autoExpand=${s.autoExpandOnNotification}"
+        val signature = "enabled=${s.enabled} disabledPackages=${s.disabledNotificationPackages.sorted()}" +
+            " disabledEvents=${s.disabledEvents.sorted()} showOnLockScreen=${s.showOnLockScreen} autoOpen=${s.autoExpandOnNotification}"
         if (signature == lastLoggedSettingsSignature) return
         lastLoggedSettingsSignature = signature
         AppLogRecorder.i("SettingsTrace", signature)
@@ -59,7 +55,7 @@ internal class NotificationTracer {
             val n = sbn.notification
             val detailed = NotificationTrace.isDetailed(sbn.packageName, n)
             val reason = suppressionReason()
-            val mode = n.toIslandMode(sbn, s.liveActivitiesEnabled, s.navigationEnabled, s.deviceType)
+            val mode = n.toIslandMode(sbn)
             val signature = "$reason|$mode|${n.flags}"
             if (!NotificationTrace.shouldLog(sbn.key, signature, detailed)) return
             val event = eventFor(n, mode, sbn.packageName)
@@ -68,12 +64,9 @@ internal class NotificationTracer {
                 "NotifTrace",
                 "POSTED " + NotificationTrace.brief(sbn, rankingImportance(service, sbn, rankingMap)) +
                     " mode=$mode filter=${reason ?: "passed"} dndFilter=$dndFilter" +
-                    " | islandEnabled=${s.enabled} hideFromShade=${s.hideFromNotificationShade}" +
+                    " | islandEnabled=${s.enabled}" +
                     " appDisabled=${sbn.packageName in s.disabledNotificationPackages}" +
-                    " event=${event?.id} eventEnabled=${event?.let { s.isEventEnabled(it.id) }}" +
-                    " eventOffSomewhere=${event?.let { s.isEventDisabledSomewhere(it.id) }}" +
-                    " cooldown=${s.enableNotificationCooldown}(threshold=${s.notificationCooldownThreshold}," +
-                    "excluded=${sbn.packageName in s.notificationCooldownExcludedPackages})"
+                    " event=${event?.id} eventEnabled=${event?.let { s.isEventEnabled(it.id) }}"
             )
         }
     }

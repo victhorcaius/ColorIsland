@@ -27,8 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class FinishedCardRemover(
     private val scope: CoroutineScope,
     private val repository: () -> INotificationRepository,
-    private val pendingRemovals: ConcurrentHashMap<String, Job>,
-    private val clearSuppressed: (String) -> Unit
+    private val pendingRemovals: ConcurrentHashMap<String, Job>
 ) {
     private val notificationRepository: INotificationRepository get() = repository()
 
@@ -76,7 +75,6 @@ internal class FinishedCardRemover(
         pendingRemovals.remove(key)?.cancel()
         pendingRemovals[key] = scope.launch {
             delay(lingerMs)
-            clearSuppressed(key)
             notificationRepository.removeNotification(key)
         }
     }

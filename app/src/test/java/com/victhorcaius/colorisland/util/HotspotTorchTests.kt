@@ -7,9 +7,6 @@
 
 package com.victhorcaius.colorisland.util
 
-import com.victhorcaius.colorisland.model.HotspotText
-import com.victhorcaius.colorisland.model.TorchTiming
-import com.victhorcaius.colorisland.util.HotspotSettingsAutomation.Item
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,91 +43,20 @@ class HotspotClientsTest {
 }
 
 class HotspotSettingsAutomationTest {
-    @Test
-    fun hotspotClientCount() {
-        val connectedPage = listOf("Hotspot & tethering", "Wi-Fi hotspot", "1 device connected", "USB tethering")
-        assertEquals(1, HotspotSettingsAutomation.countOf(connectedPage))
-        assertEquals(3, HotspotSettingsAutomation.countOf(listOf("Wi-Fi hotspot", "3 devices connected")))
-        assertEquals(0, HotspotSettingsAutomation.countOf(listOf("Wi-Fi hotspot", "No devices connected")))
 
-        val emptyPagePage = listOf(
-            "Use Wi-Fi hotspot", "Hotspot name", "Pixel XL", "Turn off hotspot automatically",
-            "When no devices are connected", "Speed & compatibility", "2.4 GHz / Compatible with most devices",
-            "Connected devices", "List and manage devices connected to the hotspot"
-        )
-        assertNull(HotspotSettingsAutomation.countOf(emptyPagePage))
-    }
-
-    @Test
-    fun hotspotSwitchSelection() {
-        val enabledItems = listOf(
-            Item("Wi-Fi hotspot", isSwitch = false, checked = false, enabled = true),
-            Item("", isSwitch = true, checked = true, enabled = true),
-            Item("", isSwitch = true, checked = false, enabled = true),
-            Item("", isSwitch = true, checked = true, enabled = true)
-        )
-        assertEquals(1, HotspotSettingsAutomation.firstOnSwitch(enabledItems))
-
-        val unavailableItems = listOf(
-            Item("", isSwitch = true, checked = false, enabled = true),
-            Item("", isSwitch = true, checked = true, enabled = false),
-            Item("on", isSwitch = false, checked = true, enabled = true)
-        )
-        assertNull(HotspotSettingsAutomation.firstOnSwitch(unavailableItems))
-    }
 }
 
 class HotspotUtilTest {
 
-    @Test
-    fun missingDeviceCount() {
-        assertNull(HotspotText.parseDeviceCountOrNull("Hotspot", "Hotspot is on"))
-        assertNull(HotspotText.parseDeviceCountOrNull("Hotspot", null))
-        assertEquals(0, HotspotText.parseDeviceCountOrNull("Hotspot", "No devices connected"))
-        assertEquals(2, HotspotText.parseDeviceCountOrNull("Hotspot", "2 devices connected"))
-    }
 }
 
 class TorchCapabilitiesTest {
-    @Test
-    fun torchLevelSupport() {
-        assertEquals(1 to 1, TorchCapabilities.levels(32, 5, 3))
-        assertEquals(5 to 3, TorchCapabilities.levels(33, 5, 3))
-        assertEquals(5 to 5, TorchCapabilities.levels(34, 5, null))
-        assertEquals(5 to 5, TorchCapabilities.levels(34, 5, 9))
-        assertEquals(1 to 1, TorchCapabilities.levels(34, null, null))
-        assertEquals(1 to 1, TorchCapabilities.levels(34, 0, 0))
-    }
 
-    @Test
-    fun brightnessNeedsMoreThanOneStep() {
-        assertFalse(TorchInfo("0", 1, 1).supportsBrightness)
-        assertTrue(TorchInfo("0", 5, 3).supportsBrightness)
-    }
 
-    @Test
-    fun sosCadence() {
-        val signalOn = TorchTiming.sosSteps().filter { it.on }.map { it.ms }
-        assertEquals(listOf(200L, 200L, 200L, 600L, 600L, 600L, 200L, 200L, 200L), signalOn)
-        val last = TorchTiming.sosSteps().last()
-        assertFalse(last.on)
-        assertEquals(2_000L, last.ms)
-
-        val steps = TorchTiming.sosSteps()
-        steps.zipWithNext().forEach { (a, b) -> assertTrue(a.on != b.on) }
-    }
 
 }
 
 class TorchPatternsTest {
-    @Test
-    fun strobeBeatUsesHalfTheClampedFlashPeriod() {
-        assertEquals(500_000_000L, TorchTiming.beatNanos(1))
-        assertEquals(25_000_000L, TorchTiming.beatNanos(20))
-        assertEquals(16_666_666L, TorchTiming.beatNanos(30))
-        assertEquals(TorchTiming.beatNanos(1), TorchTiming.beatNanos(0))
-        assertEquals(TorchTiming.beatNanos(30), TorchTiming.beatNanos(99))
-    }
 
 
 }

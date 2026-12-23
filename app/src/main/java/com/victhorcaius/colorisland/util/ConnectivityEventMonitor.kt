@@ -21,6 +21,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.SystemClock
 import com.victhorcaius.colorisland.data.INotificationRepository
+import com.victhorcaius.colorisland.data.postSystemEvent
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.FallbackTitles
 import com.victhorcaius.colorisland.model.IslandEvent
@@ -282,7 +283,7 @@ class ConnectivityEventMonitor(
                 repository.removeNotification(KEY_VPN_OFF)
                 if (isStartupReplay()) return@runCatchingLogged
                 if (!settingsProvider().isEventEnabled(IslandEvent.VPN.id)) return@runCatchingLogged
-                showVpn(network)
+                showVpn()
             }
         }
 
@@ -329,70 +330,30 @@ class ConnectivityEventMonitor(
         }
     }
 
-    private fun showVpn(network: Network) {
+    private fun showVpn() {
         vpnJob?.cancel()
         vpnJob = scope.launch {
-            postVpn(FallbackTitles.VPN,
-                if (settingsProvider().allowNetworkChecks) "Finding location…" else "Secure connection active")
-            if (settingsProvider().allowNetworkChecks) {
-                // tunnel isn't usable right away, so retry a few times
-                var location: String? = null
-                for (attempt in 1..LOOKUP_ATTEMPTS) {
-                    delay(if (attempt == 1) 1500L else 2000L)
-                    location = lookupVpnLocation(network)
-                    if (location != null) break
-                }
-                if (location == null) {
-                    quietly { AppLogRecorder.w(TAG, "VPN location lookup failed after $LOOKUP_ATTEMPTS attempts") }
-                }
-                postVpn(location ?: FallbackTitles.VPN,
-                    if (location != null) "VPN connected" else "Secure connection active", autoExpand = false)
-            }
+            postVpn()
             delay(TRANSIENT_DISPLAY_MS)
             repository.removeNotification(KEY_VPN)
         }
     }
 
-    private fun postVpn(title: String, text: String, autoExpand: Boolean = true) {
+    private fun postVpn() {
         repository.postSystemEvent(
             IslandNotification(
                 key = KEY_VPN,
                 packageName = "com.android.systemui",
                 appName = "VPN",
-                title = title,
-                text = text,
+                title = FallbackTitles.VPN,
+                text = say("Đã bảo vệ", "Protected"),
                 category = "vpn",
                 mode = IslandMode.Bluetooth,
                 timeMillis = System.currentTimeMillis()
             ),
             IslandEvent.VPN.id,
-            settingsProvider(),
-            wantsExpand = autoExpand
+            settingsProvider()
         )
-    }
-
-    private suspend fun lookupVpnLocation(network: Network): String? = withContext(Dispatchers.IO) {
-        LOOKUP_URLS.firstNotNullOfOrNull { url -> fetchLocation(network, url) }
-    }
-
-    private fun fetchLocation(network: Network, address: String): String? = quietly {
-        val conn = (network.openConnection(URL(address)) as HttpURLConnection).apply {
-            connectTimeout = 4000
-            readTimeout = 4000
-            requestMethod = "GET"
-            setRequestProperty("User-Agent", "ColorIsland")
-        }
-        try {
-            if (conn.responseCode != 200) return@quietly null
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            if (!json.optBoolean("success", true) || json.has("error")) return@quietly null
-            val city = json.optString("city").takeIf { it.isNotBlank() }
-            val country = (json.optString("country_name").takeIf { it.isNotBlank() }
-                ?: json.optString("country").takeIf { it.isNotBlank() })
-            listOfNotNull(city, country).joinToString(", ").takeIf { it.isNotBlank() }
-        } finally {
-            conn.disconnect()
-        }
     }
 
     companion object {
@@ -404,10 +365,5 @@ class ConnectivityEventMonitor(
         private const val DISCONNECT_CONFIRM_MS = 1500L
         private const val STARTUP_GRACE_MS = 2000L
         private const val TRANSIENT_DISPLAY_MS = IslandTimings.CONNECTIVITY_CARD_MS
-        private const val LOOKUP_ATTEMPTS = 4
-        private val LOOKUP_URLS = listOf(
-            "https://ipwho.is/?fields=success,city,country",
-            "https://ipapi.co/json/"
-        )
     }
 }

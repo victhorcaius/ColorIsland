@@ -132,14 +132,19 @@ class MediaSessionWatcher(
         sync(controllers.orEmpty())
     }
 
-    fun start() {
-        if (started) return
-        val mgr = manager ?: return
-        runCatchingLogged(TAG, "Media session watcher could not start") {
+    /** False when the system refuses, which it does until the permission is there. */
+    fun start(): Boolean {
+        if (started) return true
+        val mgr = manager ?: return false
+        try {
             mgr.addOnActiveSessionsChangedListener(sessionsListener, listener, handler)
-            started = true
-            sync(mgr.getActiveSessions(listener))
+        } catch (e: SecurityException) {
+            AppLogRecorder.w(TAG, "media sessions refused: ${e.message}")
+            return false
         }
+        started = true
+        runCatchingLogged(TAG, "Media sessions not read") { sync(mgr.getActiveSessions(listener)) }
+        return true
     }
 
     fun stop() {

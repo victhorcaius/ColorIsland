@@ -8,7 +8,6 @@
 package com.victhorcaius.colorisland.di
 
 import android.content.Context
-import com.victhorcaius.colorisland.data.INotificationHistoryRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import dagger.hilt.EntryPoint
@@ -21,7 +20,6 @@ import dagger.hilt.components.SingletonComponent
 interface ColorIslandRepositoriesEntryPoint {
     fun settingsRepository(): ColorIslandSettingsRepository
     fun notificationRepository(): INotificationRepository
-    fun notificationHistoryRepository(): INotificationHistoryRepository
 }
 
 object ColorIslandRepositories {
@@ -30,9 +28,6 @@ object ColorIslandRepositories {
 
     fun notificationRepository(context: Context): INotificationRepository =
         entryPoint(context).notificationRepository()
-
-    fun historyRepository(context: Context): INotificationHistoryRepository =
-        entryPoint(context).notificationHistoryRepository()
 
     private fun entryPoint(context: Context): ColorIslandRepositoriesEntryPoint =
         EntryPointAccessors.fromApplication(

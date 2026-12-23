@@ -50,7 +50,7 @@ object DemoNotification {
             .setContentText(text)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText("$text I booked the table for 8, let me know if that works.")
+                    .bigText(text + say(" Mình đặt bàn lúc 8 giờ rồi, bạn xem được không nhé.", " I booked the table for 8, let me know if that works."))
             )
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setAutoCancel(true)

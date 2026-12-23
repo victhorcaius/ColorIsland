@@ -50,10 +50,7 @@ object AppLogRecorder {
 
     @Volatile
     var isRecording: Boolean = false
-        private set(value) {
-            field = value
-            if (value) MainThreadWatchdog.start() else MainThreadWatchdog.stop()
-        }
+        private set
 
     /** Safe on every settings emission, only acts when the value changes. */
     fun applySetting(context: Context, enabled: Boolean) {

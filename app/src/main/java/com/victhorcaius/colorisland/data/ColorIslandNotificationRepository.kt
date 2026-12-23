@@ -12,6 +12,7 @@ import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TimerRings
 import com.victhorcaius.colorisland.model.TransferTick
 import com.victhorcaius.colorisland.model.TransferTickHold
+import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.OemDeviceRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,6 +222,14 @@ class ColorIslandNotificationRepository(
     }
 }
 
+/** Something that happened on the phone itself. While Do Not Disturb is on it does not open the island. */
+fun INotificationRepository.postSystemEvent(
+    card: IslandNotification,
+    @Suppress("UNUSED_PARAMETER") eventId: String,
+    @Suppress("UNUSED_PARAMETER") settings: ColorIslandSettings,
+    wantsExpand: Boolean = true
+) = postNotification(card, autoExpand = wantsExpand && !DoNotDisturbState.isOn())
+
 sealed interface ColorIslandCommand {
     data class CancelNotification(val key: String) : ColorIslandCommand
     data class ReplySent(val key: String) : ColorIslandCommand
@@ -229,7 +238,5 @@ sealed interface ColorIslandCommand {
     data class SkipNext(val packageName: String? = null) : ColorIslandCommand
     data class SkipPrevious(val packageName: String? = null) : ColorIslandCommand
     data class PlayPause(val packageName: String? = null) : ColorIslandCommand
-    data object ImportShadeNotifications : ColorIslandCommand
     data object SyncShade : ColorIslandCommand
-    data class ImportSameAppNotifications(val packageName: String) : ColorIslandCommand
 }

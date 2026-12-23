@@ -209,13 +209,5 @@
                 <action android:name="android.intent.action.USER_PRESENT" />
             </intent-filter>
         </receiver>
-
-        <receiver
-            android:name=".receiver.StopwatchActionReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".receiver.TimerActionReceiver"
-            android:exported="false" />
     </application>
 </manifest>

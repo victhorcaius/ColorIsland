@@ -74,6 +74,7 @@ final class SystemUiHook {
 
     private final StockIsland stockIsland;
     private final UnlockEvents unlockEvents;
+    private final NotificationRelay relay;
     private Context context;
     private IslandGuard guard;
     private int features;
@@ -101,6 +102,7 @@ final class SystemUiHook {
         this.loader = loader;
         this.stockIsland = new StockIsland(loader);
         this.unlockEvents = new UnlockEvents(loader, this::tellUnlock);
+        this.relay = new NotificationRelay(loader);
     }
 
     void install() {
@@ -123,6 +125,11 @@ final class SystemUiHook {
             if (unlockEvents.hook()) features |= LinkContract.FEATURE_UNLOCK;
         } catch (Throwable error) {
             IslandHook.log("unlock events not hooked", error);
+        }
+        try {
+            if (relay.hook()) features |= LinkContract.FEATURE_RELAY;
+        } catch (Throwable error) {
+            IslandHook.log("notifications not hooked", error);
         }
         XposedHelpers.findAndHookMethod(Instrumentation.class, "callApplicationOnCreate", Application.class,
                 new XC_MethodHook() {
@@ -178,6 +185,7 @@ final class SystemUiHook {
             data.writeStrongBinder(link);
             data.writeInt(features);
             data.writeInt(LinkContract.VERSION);
+            data.writeString(hole());
             app.transact(LinkContract.TX_WELCOME, data, null, IBinder.FLAG_ONEWAY);
         } catch (RemoteException gone) {
             IslandHook.log("app went away while connecting");
@@ -186,11 +194,21 @@ final class SystemUiHook {
         }
     }
 
+    private static String hole() {
+        try {
+            Class<?> properties = XposedHelpers.findClass("android.os.SystemProperties", null);
+            return (String) XposedHelpers.callStaticMethod(properties, "get", LinkContract.HOLE_PROPERTY, "");
+        } catch (Throwable error) {
+            return "";
+        }
+    }
+
     /** The app is gone from the phone: everything is as if it had never been there, without waiting for a restart. */
     private void uninstalled() {
         peer = null;
         rules = 0;
         popping = Collections.emptySet();
+        relay.set(null, false);
         cover(0, 0);
         stockIsland.setOff(context, false);
         guard.setOn(false);
@@ -223,6 +241,7 @@ final class SystemUiHook {
         peer = null;
         rules = 0;
         popping = Collections.emptySet();
+        relay.set(null, false);
         cover(0, 0);
         if (guard != null) guard.lost();
     }
@@ -265,13 +284,19 @@ final class SystemUiHook {
 
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-            if (code != LinkContract.TX_COVER && code != LinkContract.TX_RULES && code != LinkContract.TX_RESTART_UI) {
+            if (code != LinkContract.TX_COVER && code != LinkContract.TX_RULES && code != LinkContract.TX_RESTART_UI
+                    && code != LinkContract.TX_CANCEL) {
                 return super.onTransact(code, data, reply, flags);
             }
             if (!isApp(Binder.getCallingUid())) return true;
             if (code == LinkContract.TX_RESTART_UI) {
                 // The system starts it again at once
                 main.postDelayed(() -> Process.killProcess(Process.myPid()), 150L);
+                return true;
+            }
+            if (code == LinkContract.TX_CANCEL) {
+                String key = data.readString();
+                main.post(() -> relay.cancel(key));
                 return true;
             }
             if (code == LinkContract.TX_COVER) {
@@ -288,6 +313,7 @@ final class SystemUiHook {
                 rules = newRules;
                 main.post(() -> {
                     setPeer(app);
+                    relay.set(app, (newRules & LinkContract.RULE_RELAY) != 0);
                     show(true);
                     if (guard != null) guard.setOn((newRules & LinkContract.RULE_KEEP_ALIVE) != 0);
                     if (context != null) {

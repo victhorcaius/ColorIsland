@@ -47,12 +47,7 @@ internal object NotificationDndPolicy {
         }
 
         val notification = sbn.notification ?: return true
-        val mode = notification.toIslandMode(
-            sbn,
-            settings.liveActivitiesEnabled,
-            settings.navigationEnabled,
-            settings.deviceType
-        )
+        val mode = notification.toIslandMode(sbn)
 
         if (mode == IslandMode.Music || mode == IslandMode.Hotspot || mode == IslandMode.ScreenRecording
             || mode == IslandMode.AudioRecording) {
@@ -81,5 +76,16 @@ internal object NotificationDndPolicy {
         }
 
         return true
+    }
+}
+
+/** What the system says about a notification at the moment it arrives. */
+internal data class CapturedNotificationRanking(val importance: Int, val matchesInterruptionFilter: Boolean) {
+    companion object {
+        fun of(key: String, vararg maps: NotificationListenerService.RankingMap?): CapturedNotificationRanking? {
+            val ranking = NotificationListenerService.Ranking()
+            if (maps.none { it?.getRanking(key, ranking) == true }) return null
+            return CapturedNotificationRanking(ranking.channel?.importance ?: ranking.importance, ranking.matchesInterruptionFilter())
+        }
     }
 }

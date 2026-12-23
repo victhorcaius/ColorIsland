@@ -71,7 +71,13 @@ final class SystemServerHook {
             XposedBridge.hookMethod(method, new StopGuard(inner, returns == boolean.class ? Boolean.FALSE : null));
             hooked++;
         }
-        IslandHook.log("system server: guarding " + hooked + " stop calls");
+        int starts = 0;
+        try {
+            starts = StartPass.install(loader);
+        } catch (Throwable error) {
+            IslandHook.log("start checks not hooked", error);
+        }
+        IslandHook.log("system server: guarding " + hooked + " stop calls, " + starts + " start checks");
     }
 
     // ---- the link
@@ -105,7 +111,8 @@ final class SystemServerHook {
     private static final Binder LINK = new Binder() {
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
-            if (code != LinkContract.TX_GRANT && code != LinkContract.TX_REBOOT) {
+            if (code != LinkContract.TX_GRANT && code != LinkContract.TX_REBOOT
+                    && code != LinkContract.TX_RENEW_LISTENER) {
                 return super.onTransact(code, data, reply, flags);
             }
             int caller = Binder.getCallingUid();
@@ -118,7 +125,8 @@ final class SystemServerHook {
                     system.getSystemService(PowerManager.class).reboot(null);
                     return true;
                 }
-                failed = SystemGrants.all(system, caller);
+                failed = code == LinkContract.TX_RENEW_LISTENER
+                        ? SystemGrants.renewListener(system) : SystemGrants.all(system, caller);
             } finally {
                 Binder.restoreCallingIdentity(identity);
             }

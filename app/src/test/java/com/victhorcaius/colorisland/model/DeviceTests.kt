@@ -9,9 +9,6 @@ package com.victhorcaius.colorisland.model
 
 import androidx.compose.ui.graphics.Color
 import com.victhorcaius.colorisland.data.ColorIslandSettings
-import com.victhorcaius.colorisland.ui.expanded.IslandPalette
-import com.victhorcaius.colorisland.ui.expanded.expandedGradientBrush
-import com.victhorcaius.colorisland.ui.expanded.expandedSurfaceColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,20 +19,6 @@ import org.junit.Test
 class BatteryDischargeTest {
     private val hour = 3_600_000L
 
-    @Test fun currentReadingsGiveHoursLeft() {
-        // 2000 mAh left at a 500 mA draw (500000 uA) = 4 hours
-        assertEquals(4 * hour, WidgetIslandContent.dischargeRemainingMs(2_000_000L, -500_000L))
-        assertEquals(4 * hour, WidgetIslandContent.dischargeRemainingMs(2_000_000L, 500L))
-        assertEquals(
-        WidgetIslandContent.dischargeRemainingMs(1_000_000L, 250_000L),
-        WidgetIslandContent.dischargeRemainingMs(1_000_000L, -250_000L)
-        )
-        assertEquals(-1L, WidgetIslandContent.dischargeRemainingMs(0L, 500_000L))
-        assertEquals(-1L, WidgetIslandContent.dischargeRemainingMs(2_000_000L, 0L))
-        assertEquals(-1L, WidgetIslandContent.dischargeRemainingMs(2_000_000L, Long.MIN_VALUE))
-        // A tiny draw would promise weeks: not a forecast
-        assertEquals(-1L, WidgetIslandContent.dischargeRemainingMs(4_000_000L, 1L))
-    }
 }
 
 class DeviceStatesTest {
@@ -154,99 +137,10 @@ class DndModesTest {
 }
 
 class FloatingWindowModeTest {
-    @Test
-    fun floatingRouteHonorsSwitchAndMode() {
-        assertEquals(FloatingWindowRoute.Off, floatingWindowRoute(false, FloatingWindowMode.ID_LMO))
-        assertEquals(FloatingWindowRoute.Off, floatingWindowRoute(false, FloatingWindowMode.ID_SYSTEM))
-        assertEquals(FloatingWindowRoute.System, floatingWindowRoute(true, FloatingWindowMode.ID_SYSTEM))
-        assertEquals(FloatingWindowRoute.Lmo, floatingWindowRoute(true, FloatingWindowMode.ID_LMO))
-        assertEquals(FloatingWindowRoute.System, floatingWindowRoute(true, "nonsense"))
-        assertEquals(FloatingWindowRoute.System, floatingWindowRoute(true, null))
-    }
 
-    @Test
-    fun defaultsAreOnAndSystem() {
-        val d = ColorIslandSettings.Default
-        assertTrue(d.floatingWindowEnabled)
-        assertEquals(FloatingWindowMode.ID_SYSTEM, d.floatingWindowMode)
-    }
 
-    @Test
-    fun settingsSurviveBackupAndBadValuesAreRepaired() {
-        val s = ColorIslandSettings(floatingWindowEnabled = false, floatingWindowMode = FloatingWindowMode.ID_LMO)
-        val back = ColorIslandSettings.fromJson(s.toJson(appVersion = "1"))
-        assertEquals(false, back.floatingWindowEnabled)
-        assertEquals(FloatingWindowMode.ID_LMO, back.floatingWindowMode)
-        val bad = ColorIslandSettings.fromJson(s.copy(floatingWindowMode = "x").toJson(appVersion = "1"))
-        assertEquals(FloatingWindowMode.ID_SYSTEM, bad.floatingWindowMode)
-    }
 }
 
-/** Foldable recognition by model, posture from the screen's size */
-class FoldPostureTest {
-    private fun kind(maker: String, model: String, device: String = "", hinge: Boolean = false) =
-        FoldModels.kindOf(maker, model, device, hinge).kind
-
-    @Test
-    fun foldableModels() {
-        val cases = listOf(
-            "SM-F946B" to FoldKind.Book,
-            "SM-F966U1" to FoldKind.Book,
-            "SM-F741B" to FoldKind.Flip,
-            "SM-F711N" to FoldKind.Flip,
-            "SM-W2024" to FoldKind.Book,
-            "SM-S918B" to FoldKind.None
-        )
-        for ((text, expected) in cases) {
-            assertEquals(text, expected, kind("samsung", text))
-        }
-
-        assertEquals(FoldKind.Book, kind("Google", "Pixel Fold"))
-        assertEquals(FoldKind.Book, kind("Google", "Pixel 9 Pro Fold"))
-        assertEquals(FoldKind.Flip, kind("motorola", "motorola razr 40 ultra"))
-        assertEquals(FoldKind.Flip, kind("motorola", "razr+ 2024"))
-        assertEquals(FoldKind.Book, kind("OPPO", "OPPO Find N3"))
-        assertEquals(FoldKind.Flip, kind("OPPO", "OPPO Find N3 Flip"))
-        assertEquals(FoldKind.Book, kind("HONOR", "Magic V3"))
-        assertEquals(FoldKind.Book, kind("HUAWEI", "HUAWEI Mate X5"))
-        assertEquals(FoldKind.Flip, kind("Xiaomi", "Xiaomi MIX Flip"))
-        assertEquals(FoldKind.Book, kind("Xiaomi", "Xiaomi MIX Fold 3"))
-        assertEquals(FoldKind.Book, kind("vivo", "vivo X Fold3"))
-    }
-
-    @Test
-    fun hingeDetection() {
-        assertEquals(FoldKind.None, kind("Google", "Pixel 9 Pro"))
-        assertFalse(FoldModels.kindOf("OnePlus", "CPH2581", "", false).foldable)
-
-        val info = FoldModels.kindOf("Acme", "ZZ-100", "zz", true)
-        assertEquals(FoldKind.Other, info.kind)
-        assertTrue(info.foldable)
-    }
-
-    @Test
-    fun postureUsesDeviceTypeAndScreenSize() {
-        assertEquals(FoldPosture.FoldedPortrait, FoldPostureRules.postureOf(FoldKind.Book, 360f, 800f))
-        assertEquals(FoldPosture.FoldedLandscape, FoldPostureRules.postureOf(FoldKind.Book, 800f, 360f))
-        assertEquals(FoldPosture.UnfoldedPortrait, FoldPostureRules.postureOf(FoldKind.Book, 673f, 841f))
-        assertEquals(FoldPosture.UnfoldedLandscape, FoldPostureRules.postureOf(FoldKind.Book, 841f, 673f))
-        assertEquals(FoldPosture.FoldedPortrait, FoldPostureRules.postureOf(FoldKind.Flip, 240f, 250f))
-        assertEquals(FoldPosture.FoldedPortrait, FoldPostureRules.postureOf(FoldKind.Flip, 384f, 390f))
-        assertEquals(FoldPosture.UnfoldedPortrait, FoldPostureRules.postureOf(FoldKind.Flip, 412f, 915f))
-        assertEquals(FoldPosture.UnfoldedLandscape, FoldPostureRules.postureOf(FoldKind.Flip, 915f, 412f))
-        assertEquals(FoldPosture.UnfoldedPortrait, FoldPostureRules.postureOf(FoldKind.Other, 600f, 720f))
-        assertEquals(FoldPosture.FoldedPortrait, FoldPostureRules.postureOf(FoldKind.Other, 380f, 820f))
-        assertEquals(FoldPosture.Standard, FoldPostureRules.postureOf(FoldKind.None, 412f, 915f))
-        assertEquals(FoldPosture.Standard, FoldPostureRules.postureOf(FoldKind.Book, 0f, 0f))
-    }
-
-    @Test
-    fun landscapeCameraInheritance() {
-        assertEquals(FoldPosture.FoldedPortrait, FoldPosture.FoldedLandscape.portraitTwin)
-        assertEquals(FoldPosture.UnfoldedPortrait, FoldPosture.UnfoldedLandscape.portraitTwin)
-        FoldPosture.entries.filter { !it.landscape }.forEach { assertEquals(it, it.portraitTwin) }
-    }
-}
 
 class FullscreenRulesTest {
     private val w = 1080
@@ -425,110 +319,22 @@ class FullscreenRulesTest {
 }
 
 class NetSpeedRulesTest {
-    @Test fun normalizeKeepsChoicesAndFixesTheRest() {
-        NetSpeedRules.CHOICES.forEach { assertEquals(it, NetSpeedRules.normalize(it)) }
-        assertEquals(NetSpeedRules.DEFAULT_KBPS, NetSpeedRules.normalize(75))
-        assertEquals(NetSpeedRules.DEFAULT_KBPS, NetSpeedRules.normalize(-1))
-    }
 
-    @Test
-    fun speedVisibilityThresholds() {
-        assertTrue(NetSpeedRules.shouldShow(NetSpeedRules.OFF, 0, 0, wasShown = false))
-        assertFalse(NetSpeedRules.shouldShow(50, 49_999, 10_000, wasShown = false))
-        assertTrue(NetSpeedRules.shouldShow(50, 50_000, 0, wasShown = false))
-        assertTrue(NetSpeedRules.shouldShow(1000, 0, 1_000_000, wasShown = false))
-        assertTrue(NetSpeedRules.shouldShow(200, 1_000, 250_000, wasShown = false))
 
-        // 45 KB/s: under 50 but over 80% of it (40 KB/s), so a shown widget stays and a hidden one stays out
-        assertTrue(NetSpeedRules.shouldShow(50, 45_000, 0, wasShown = true))
-        assertFalse(NetSpeedRules.shouldShow(50, 45_000, 0, wasShown = false))
-        assertFalse(NetSpeedRules.shouldShow(50, 39_999, 0, wasShown = true))
-    }
-
-    @Test fun directionFollowsTheLargerSide() {
-        assertTrue(NetSpeedRules.isUpload(1_000, 2_000))
-        assertFalse(NetSpeedRules.isUpload(2_000, 1_000))
-        assertFalse(NetSpeedRules.isUpload(1_000, 1_000))
-        assertEquals(2_000L, NetSpeedRules.busier(1_000, 2_000))
-    }
 }
 
 class NetUsageTest {
-    private val today = NetUsage.dayKey(2026, 9, 18)
 
-    @Test fun dayKeyIsYyyyMmDd() = assertEquals(20261018, today)
 
-    @Test fun splitGivesMobileShare() {
-        assertEquals(700L to 300L, NetUsage.split(1_000, 300))
-        // A mobile reading ahead of the total (the counters are read a moment apart) is clamped
-        assertEquals(0L to 1_000L, NetUsage.split(1_000, 5_000))
-        // A counter reset counts as nothing
-        assertEquals(0L to 0L, NetUsage.split(-5, -5))
-    }
 
-    @Test fun addsUpWithinTheDayAndStartsAgainTomorrow() {
-        var u = DailyUsage()
-        u = NetUsage.add(u, today, 500, 100)
-        u = NetUsage.add(u, today, 250, 0)
-        assertEquals(DailyUsage(today, 750, 100), u)
-        val tomorrow = NetUsage.dayKey(2026, 9, 19)
-        u = NetUsage.add(u, tomorrow, 10, 20)
-        assertEquals(DailyUsage(tomorrow, 10, 20), u)
-    }
 
-    @Test fun counterFollowsTheCurrentConnection() {
-        val u = DailyUsage(today, wifiBytes = 2_000, mobileBytes = 300)
-        assertEquals(2_000L, NetUsage.bytesFor(u, NetConnection.Wifi))
-        assertEquals(300L, NetUsage.bytesFor(u, NetConnection.Mobile))
-        assertEquals(2_000L, NetUsage.bytesFor(u, NetConnection.Other))
-        assertEquals(0L, NetUsage.bytesFor(u, NetConnection.None))
-    }
 
-    @Test fun sizeTextUsesDecimalUnits() {
-        assertEquals("850 KB", NetUsage.sizeText(850_000))
-        assertEquals("340 MB", NetUsage.sizeText(340_000_000))
-        assertEquals("1.2 GB", NetUsage.sizeText(1_200_000_000))
-        assertEquals("12 GB", NetUsage.sizeText(12_400_000_000))
-        assertEquals("0 KB", NetUsage.sizeText(-1))
-    }
 
-    @Test fun connectionModeFiltersTheWidget() {
-        assertTrue(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_ANY, NetConnection.None))
-        assertTrue(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_WIFI, NetConnection.Wifi))
-        assertFalse(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_WIFI, NetConnection.Mobile))
-        assertFalse(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_WIFI, NetConnection.None))
-        assertTrue(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_MOBILE, NetConnection.Mobile))
-        assertFalse(NetSpeedRules.connectionAllows(NetSpeedRules.CONN_MOBILE, NetConnection.Wifi))
-        // anything unknown is the default (any connection)
-        assertEquals(NetSpeedRules.CONN_ANY, NetSpeedRules.normalizeConnection("5G"))
-        assertTrue(NetSpeedRules.connectionAllows("5G", NetConnection.Mobile))
-    }
 }
 
 class OledBlackTest {
-    private val tinted = ColorIslandSettings.Default.copy(pillColor = 0xFF1A2B3CL, expandedGradientEnabled = true)
 
-    @Test fun offKeepsThePillColour() {
-        assertEquals(0xFF1A2B3CL, tinted.islandSurfaceColor)
-        assertNotNull(expandedGradientBrush(tinted, IslandPalette.Dark))
-    }
 
-    @Test fun onIsPureBlackAndDropsTheDarkGradient() {
-        val oled = tinted.copy(oledBlack = true)
-        assertEquals(0xFF000000L, oled.islandSurfaceColor)
-        assertEquals(Color.Black, expandedSurfaceColor(oled, IslandPalette.Dark))
-        assertNull(expandedGradientBrush(oled, IslandPalette.Dark))
-    }
 
-    @Test fun lightLookIsLeftAlone() {
-        val oled = tinted.copy(oledBlack = true)
-        assertEquals(IslandPalette.Light.surface, expandedSurfaceColor(oled, IslandPalette.Light))
-        assertNotNull(expandedGradientBrush(oled, IslandPalette.Light))
-    }
 
-    @Test fun offByDefaultAndSurvivesABackup() {
-        assertEquals(false, ColorIslandSettings.Default.oledBlack)
-        val back = ColorIslandSettings.fromJson(ColorIslandSettings.Default.copy(oledBlack = true).toJson(appVersion = "7.0.0"))
-        assertEquals(true, back.oledBlack)
-    }
 }

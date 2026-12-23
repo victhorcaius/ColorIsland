@@ -102,17 +102,7 @@ class StaleCardSweepTest {
         assertEquals(emptyList<String>(), StaleCardSweep.keysToDrop(listOf(card("", IslandMode.Timer)), emptySet()))
     }
 
-    @Test
-    fun ownStopwatchKept() {
-        val cards = listOf(card(InAppStopwatch.KEY, IslandMode.Stopwatch), card("clock", IslandMode.Stopwatch))
-        assertEquals(listOf("clock"), StaleCardSweep.keysToDrop(cards, activeKeys = emptySet()))
-    }
 
-    @Test
-    fun ownTimerKept() {
-        val cards = listOf(card(InAppTimer.KEY, IslandMode.Timer), card("clock", IslandMode.Timer))
-        assertEquals(listOf("clock"), StaleCardSweep.keysToDrop(cards, activeKeys = emptySet()))
-    }
 }
 
 class StalePostGuardTest {

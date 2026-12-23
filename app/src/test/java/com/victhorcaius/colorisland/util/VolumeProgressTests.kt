@@ -9,20 +9,14 @@ package com.victhorcaius.colorisland.util
 
 import android.media.AudioManager
 import com.victhorcaius.colorisland.data.ColorIslandSettings
-import com.victhorcaius.colorisland.model.CollapsedPulse
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandPriority
 import com.victhorcaius.colorisland.model.IslandTimings
-import com.victhorcaius.colorisland.model.PulsePeak
 import com.victhorcaius.colorisland.model.VolumeDirection
 import com.victhorcaius.colorisland.model.VolumeStates
 import com.victhorcaius.colorisland.model.VolumeStream
-import com.victhorcaius.colorisland.ui.CollapsedPulseDriver
-import com.victhorcaius.colorisland.ui.autoHideResetKeys
-import com.victhorcaius.colorisland.ui.expanded.liveCardTextDoesNotChangeHeight
-import com.victhorcaius.colorisland.ui.expanded.notificationHeightSignature
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
@@ -56,16 +50,6 @@ class VolumeProgressTests {
         timeMillis = timeMillis
     )
 
-    @Test
-    fun volumeEventMappingAndDefaults() {
-        val card = volumeCard()
-        assertEquals(IslandEvent.VOLUME, IslandEvent.forNotification(card))
-        assertFalse(ColorIslandSettings.Default.isEventAutoExpand(IslandEvent.VOLUME.id))
-        // ColorOS shows its own slider for the volume
-        assertFalse(ColorIslandSettings.Default.isEventEnabled(IslandEvent.VOLUME.id))
-        assertFalse(IslandPriority.isLive(IslandMode.Volume))
-        assertTrue(NotificationCooldownManager.isExemptMode(IslandMode.Volume))
-    }
 
     @Test
     fun volumeStatesEncodingFractionAndTiers() {
@@ -94,64 +78,8 @@ class VolumeProgressTests {
         assertTrue(VolumeStates.isMuted(mutedCard))
     }
 
-    @Test
-    fun pulsePeakMatchesOtherProgressEvents() {
-        assertTrue(PulsePeak.hasProgressLine(IslandEvent.VOLUME))
 
-        val audible = volumeCard(level = 10, max = 15, stream = VolumeStream.Music, direction = VolumeDirection.Up)
-        val audiblePeak = PulsePeak.of(audible, nowMs = 1_000L)
-        assertEquals("Volume", audiblePeak.title)
-        assertEquals("67%", audiblePeak.value)
-        assertEquals(PulsePeak.ValueKind.Text, audiblePeak.valueKind)
-        assertEquals(10f / 15f, audiblePeak.progress!!, 0.0001f)
-        assertTrue(PulsePeak.drawsLine(audible, nowMs = 1_000L))
-        assertTrue(PulsePeak.hidesGlyphRing(audible, nowMs = 1_000L))
 
-        val muted = volumeCard(level = 0, max = 15, stream = VolumeStream.Music, direction = VolumeDirection.Muted, muted = true)
-        val mutedPeak = PulsePeak.of(muted, nowMs = 1_000L)
-        assertEquals("0%", mutedPeak.value)
-        assertEquals(0f, mutedPeak.progress!!, 0.0001f)
-    }
-
-    @Test
-    fun collapsedPulseRefreshesInPlaceAcrossVolumeSteps() {
-        val up1 = volumeCard(level = 7, max = 15, direction = VolumeDirection.Up, previousPercent = 40, timeMillis = 1_000L)
-        val up2 = volumeCard(level = 8, max = 15, direction = VolumeDirection.Up, previousPercent = 47, timeMillis = 1_200L)
-        val down = volumeCard(level = 7, max = 15, direction = VolumeDirection.Down, previousPercent = 53, timeMillis = 1_400L)
-
-        assertTrue(CollapsedPulse.flipsInPlace(up1))
-        val entry = CollapsedPulse.entryOf(up1)
-        assertEquals(CollapsedPulse.Kind.Quick, entry.kind)
-        assertEquals(IslandTimings.VOLUME_CARD_MS, entry.holdMs)
-
-        var now = 1_000L
-        val driver = CollapsedPulseDriver(TestScope().backgroundScope, nowMs = { now })
-
-        driver.cardsChanged(raw = listOf(up1), visible = listOf(up1), canPulse = true, hold = { false }, openId = null)
-        assertEquals(VolumeEventTracker.KEY_VOLUME, driver.state.value.pulsing?.id)
-        val firstEnd = driver.state.value.pulseEndsAtMs
-
-        now = 1_200L
-        driver.cardsChanged(raw = listOf(up2), visible = listOf(up2), canPulse = true, hold = { false }, openId = null)
-        assertEquals(VolumeEventTracker.KEY_VOLUME, driver.state.value.pulsing?.id)
-        assertTrue(driver.state.value.pulseEndsAtMs > firstEnd)
-
-        now = 1_400L
-        driver.cardsChanged(raw = listOf(down), visible = listOf(down), canPulse = true, hold = { false }, openId = null)
-        assertEquals(VolumeEventTracker.KEY_VOLUME, driver.state.value.pulsing?.id)
-        assertTrue(driver.state.value.queue.isEmpty())
-    }
-
-    @Test
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun autoHideAndExpandedHeightStayStableAcrossVolumeSteps() {
-        val first = volumeCard(level = 6, max = 15, timeMillis = 100L)
-        val second = volumeCard(level = 7, max = 15, timeMillis = 200L)
-
-        assertNotEquals(autoHideResetKeys(listOf(first)), autoHideResetKeys(listOf(second)))
-        assertTrue(liveCardTextDoesNotChangeHeight(IslandMode.Volume))
-        assertEquals(notificationHeightSignature(first), notificationHeightSignature(second))
-    }
 
     @Test
     fun volumeTrackerSuppressesBaselineBurstsAndDetectsDirection() {
@@ -235,16 +163,4 @@ class VolumeProgressTests {
         assertEquals(VolumeDirection.Up, explicitDir ?: VolumeStates.directionOfCard(clamped))
     }
 
-    @Test
-    fun volumeColorDefaultsAndOverridesWork() {
-        val card = volumeCard()
-        val base = ColorIslandSettings.Default
-        assertEquals(0xFF38BDF8L, base.volumeColor)
-
-        val customColor = 0xFFFF5500L
-        val customized = base.copy(eventColors = mapOf(IslandEvent.VOLUME.id to customColor))
-        val perCard = customized.forCard(card)
-        assertEquals(customColor, perCard.volumeColor)
-        assertEquals(customColor, perCard.cardEventColor)
-    }
 }

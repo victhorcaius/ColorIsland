@@ -57,7 +57,9 @@ object DemoEvents {
         repo: INotificationRepository,
         event: IslandEvent,
         autoExpand: Boolean = true,
-        batteryWarningMs: Long = IslandTimings.BATTERY_WARNING_CARD_MS
+        batteryWarningMs: Long = IslandTimings.BATTERY_WARNING_CARD_MS,
+        /** Until it is cleared, however short the real event would be. */
+        stays: Boolean = false
     ) {
         // Face ID is not a card, the Demo tab starts it directly (see DemoSection)
         if (event == IslandEvent.FACE_UNLOCK) return
@@ -69,7 +71,7 @@ object DemoEvents {
         val card = build(context, event) ?: return
         dismissJobs.remove(card.key)?.cancel()
         repo.postNotification(card, autoExpand = autoExpand)
-        val lifetime = lifetimeMs(event, batteryWarningMs)
+        val lifetime = if (stays) 0L else lifetimeMs(event, batteryWarningMs)
         if (lifetime > 0L) {
             dismissJobs[card.key] = scope.launch {
                 runSuspendCatchingLogged("DemoEvents", "Demo card auto-dismiss failed") {
@@ -139,7 +141,7 @@ private class DemoCards(private val key: String, private val now: Long, private 
     )
 
     fun power(event: IslandEvent): IslandNotification? = when (event) {
-        IslandEvent.PLUGGED_IN -> battery("battery_plugged_in", "Plugged in", "78%")
+        IslandEvent.PLUGGED_IN -> battery("battery_plugged_in", say("Đang sạc", "Plugged in"), "78%")
         IslandEvent.PLUGGED_OUT -> battery("battery_plugged_out", "Unplugged", "78%")
         IslandEvent.FULLY_CHARGED -> battery("battery_full", "Fully charged", "100%")
         IslandEvent.LOW_BATTERY -> battery("battery_low", "Low Battery", "15%")
@@ -242,19 +244,19 @@ private class DemoCards(private val key: String, private val now: Long, private 
     fun apps(event: IslandEvent): IslandNotification? = when (event) {
         IslandEvent.CALL -> IslandNotification(
             key = key, packageName = "com.google.android.dialer", appName = "Phone",
-            title = "Alex Morgan", text = "Incoming call",
+            title = say("Minh Anh", "Alex Morgan"), text = say("Cuộc gọi đến", "Incoming call"),
             actionIntents = listOf(button("Decline"), button("Answer")),
             mode = IslandMode.IncomingCall, timeMillis = now
         )
         IslandEvent.CALL_ENDED -> IslandNotification(
             key = key, packageName = "com.google.android.dialer", appName = "Phone",
-            title = "Alex Morgan", text = "",
+            title = say("Minh Anh", "Alex Morgan"), text = "",
             mode = IslandMode.CallEnded, timeMillis = now,
             callEnd = CallEnd(CallEndReason.ByOther, 204_000L)
         )
         IslandEvent.MUSIC -> IslandNotification(
             key = key, packageName = "com.spotify.music", appName = "Music",
-            title = "Midnight City", text = "M83",
+            title = say("Đêm hè", "Summer night"), text = say("Bản nhạc thử", "Sample song"),
             actionIntents = listOf(button("Previous"), button("Pause"), button("Next")),
             mediaPositionMs = 92_000L, mediaDurationMs = 243_000L, mediaIsPlaying = true,
             mode = IslandMode.Music, timeMillis = now
@@ -317,19 +319,19 @@ private class DemoCards(private val key: String, private val now: Long, private 
         IslandEvent.SCREEN_RECORDING -> IslandNotification(
             key = key, packageName = "com.android.systemui", appName = "Screen recorder",
             title = "Screen recording", text = "Recording • 00:12",
-            actionIntents = listOf(button("Pause"), button("Stop")),
+            actionIntents = listOf(button(say("Tạm dừng", "Pause")), button(say("Dừng", "Stop"))),
             mode = IslandMode.ScreenRecording, timeMillis = now - 12_000L
         )
         IslandEvent.AUDIO_RECORDING -> IslandNotification(
             key = key, packageName = "com.google.android.apps.recorder", appName = "Recorder",
             title = "Voice recording", text = "Recording • 00:08",
-            actionIntents = listOf(button("Pause"), button("Stop")),
+            actionIntents = listOf(button(say("Tạm dừng", "Pause")), button(say("Dừng", "Stop"))),
             mode = IslandMode.AudioRecording, timeMillis = now - 8_000L
         )
         IslandEvent.TIMER -> IslandNotification(
             key = key, packageName = "com.google.android.deskclock", appName = "Clock",
-            title = "Timer", text = "05:00",
-            actionIntents = listOf(button("Pause"), button("Stop")),
+            title = say("Hẹn giờ", "Timer"), text = "05:00",
+            actionIntents = listOf(button(say("Tạm dừng", "Pause")), button(say("Dừng", "Stop"))),
             mode = IslandMode.Timer, timeMillis = now + 300_000L
         )
         IslandEvent.TIMER_FINISHED -> IslandNotification(

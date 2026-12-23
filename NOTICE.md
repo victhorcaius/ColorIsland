@@ -7,5 +7,7 @@ The notice at the top of each source file is the original one and has to stay. F
 
 What was changed: new name, package, icon and screens; a setup that checks root, the LSPosed module and all permissions;
 root through KernelSU's own call as well as `su`; an LSPosed module that turns the ColorOS island off, hides icons behind
-the island, reports unlocks and keeps the app running; only for ColorOS 15. Removed: updates, support and community pages,
-the settings for notches and positions, idle widgets' settings, the app launcher, Shizuku, bundled fonts.
+the island, reports unlocks, passes notifications on and keeps the app running; only for ColorOS 15. Since 1.1 the island
+itself (`island/`), its window, its settings and the unlock animation are written anew after the ColorOS one; what is left of
+the original is mostly the reading of notifications and media. Removed: updates, support and community pages, idle widgets,
+the app launcher, notification history, timers of its own, Shizuku, bundled fonts.

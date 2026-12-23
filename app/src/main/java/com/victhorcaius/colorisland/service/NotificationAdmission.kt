@@ -66,24 +66,19 @@ internal class NotificationAdmission(
         val pm = service.packageManager
         val disabled = settings().disabledEvents
         if (disabled.isNotEmpty()) {
-            val mode = sbn.notification.toIslandMode(
-                sbn,
-                settings().liveActivitiesEnabled,
-                settings().navigationEnabled,
-                settings().deviceType
-            )
+            val mode = sbn.notification.toIslandMode(sbn)
             val event = listenerEventFor(sbn.notification, mode, sbn.packageName)
-            if (event != null && settings().isEventDisabledEverywhere(event.id)) {
+            if (event != null && settings().isEventEnabled(event.id).not()) {
                 return "event-disabled-everywhere(${event.id})"
             }
         }
         return NotificationFilter.suppressionReason(
             sbn,
             pm,
-            settings().liveActivitiesEnabled,
-            settings().navigationEnabled,
+            true,
+            true,
             settings().disabledNotificationPackages,
-            settings().deviceType
+            null
         )
     }
 
@@ -99,12 +94,6 @@ internal class NotificationAdmission(
 
     fun shouldBeIslandOnly(notification: Notification, mode: IslandMode): Boolean =
         NotificationModeRules.isIslandOnly(mode) { CallStyleExtras.isRinging(notification) }
-
-    fun shouldHideFromShade(notification: Notification, mode: IslandMode, packageName: String): Boolean {
-        if (!shouldBeIslandOnly(notification, mode)) return false
-        val event = listenerEventFor(notification, mode, packageName) ?: return true
-        return !settings().isEventDisabledSomewhere(event.id)
-    }
 
     private companion object {
         const val TAG = "ColorIslandNotificationListener"

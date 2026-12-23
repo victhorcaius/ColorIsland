@@ -14,10 +14,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.victhorcaius.colorisland.data.INotificationRepository
+import com.victhorcaius.colorisland.data.postSystemEvent
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
+import com.victhorcaius.colorisland.model.IslandNotificationAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,17 +62,6 @@ class HotspotStateMonitor(
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "register AP-state receiver failed", e)
         }
-        HotspotSettingsAutomation.onCount = { count ->
-            scope.launch { runSuspendCatchingLogged(TAG, "Hotspot client count update failed") { updateClients(count) } }
-        }
-        HotspotSettingsAutomation.onToggled = {
-            scope.launch {
-                runSuspendCatchingLogged(TAG, "Hotspot toggle recheck failed") {
-                    delay(TOGGLE_RECHECK_MS)
-                    setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
-                }
-            }
-        }
         pollJob = scope.launch {
             runSuspendCatchingLogged(TAG, "Hotspot startup check failed") {
                 setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() }, startup = true)
@@ -92,9 +83,6 @@ class HotspotStateMonitor(
         receiver = null
         pollJob?.cancel()
         pollJob = null
-        HotspotSettingsAutomation.onCount = null
-        HotspotSettingsAutomation.onToggled = null
-        HotspotSettingsAutomation.hotspotOn = false
         repository.removeNotification(KEY_HOTSPOT)
         on = false
         shown = false
@@ -104,7 +92,6 @@ class HotspotStateMonitor(
     private fun setOn(value: Boolean, startup: Boolean = false) {
         if (value == on && !startup) return
         on = value
-        HotspotSettingsAutomation.hotspotOn = value
         if (!value) {
             shown = false
             clients = null
@@ -131,14 +118,15 @@ class HotspotStateMonitor(
         appName = say("Điểm phát", "Hotspot"),
         title = say("Điểm phát", "Hotspot"),
         text = when (val n = clients) {
-            null -> "Hotspot is on"
-            0 -> "No devices connected"
-            1 -> "1 device connected"
-            else -> "$n devices connected"
+            null -> say("Đang phát", "On")
+            0 -> say("Chưa có máy nào kết nối", "No devices connected")
+            1 -> say("1 máy đang kết nối", "1 device connected")
+            else -> say("$n máy đang kết nối", "$n devices connected")
         },
         category = "hotspot",
         mode = IslandMode.Hotspot,
-        timeMillis = postedAtMs
+        timeMillis = postedAtMs,
+        actionIntents = listOf(IslandNotificationAction(say("Tắt", "Turn off"), null))
     )
 
     private fun reconcile(startup: Boolean) {

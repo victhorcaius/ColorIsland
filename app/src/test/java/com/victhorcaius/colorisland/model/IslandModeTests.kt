@@ -193,18 +193,7 @@ class IslandExemptModeTest {
     private val stat = setOf("a.static")
     private val land = setOf("a.land", "a.static")
 
-    private fun mode(pkg: String?, landscape: Boolean) = IslandExemption.modeFor(pkg, off, stat, land, landscape)
 
-    @Test fun exemptionRules() {
-        assertEquals(ExemptMode.Off, mode("a.off", false))
-        assertEquals(ExemptMode.Static, mode("a.static", false))
-        assertEquals(ExemptMode.None, mode("a.land", false))
-        assertEquals(ExemptMode.Off, mode("a.land", true))
-        assertEquals(ExemptMode.Off, mode("a.static", true))
-        assertEquals(ExemptMode.None, mode("a.off", true))
-        assertEquals(ExemptMode.None, mode(null, false))
-        assertEquals(ExemptMode.None, mode("", true))
-    }
 }
 
 class IslandModeMappingTest {

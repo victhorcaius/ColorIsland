@@ -29,7 +29,10 @@ public final class LinkContract {
     public static final String EXTRA_LINK = "link";
     public static final String KEY_BINDER = "binder";
 
-    /** System UI to app: its binder, the FEATURE_ bits it can do on this phone, the version of the app it was loaded from. */
+    /**
+     * System UI to app: its binder, the FEATURE_ bits it can do on this phone, the version of the app it was loaded from,
+     * and where ColorOS says the camera hole is.
+     */
     public static final int TX_WELCOME = 1;
     /** App to system UI: left and right edge of the island on screen (px); left >= right means nothing is covered. */
     public static final int TX_COVER = 2;
@@ -49,6 +52,20 @@ public final class LinkContract {
     /** System UI to app: an UNLOCK_ event, sent the moment system UI itself hears of it. */
     public static final int TX_UNLOCK = 6;
 
+    /** System UI to app: a notification, its importance, whether it may be heard now, whether it was there before. */
+    public static final int TX_POSTED = 9;
+    /** System UI to app: the key of a notification that is gone, and why. */
+    public static final int TX_REMOVED = 10;
+    /** App to system UI: take the notification with this key away. */
+    public static final int TX_CANCEL = 11;
+    /** App to system server: take the right to read notifications away and give it again, so the listener is bound anew. */
+    public static final int TX_RENEW_LISTENER = 12;
+
+    /** Tag of the app's own sample notification, the only one of its own it shows on the island. */
+    public static final String DEMO_TAG = "colorisland_demo";
+    /** Where ColorOS writes down the exact place of the camera hole. */
+    public static final String HOLE_PROPERTY = "ro.oplus.display.screenhole.positon";
+
     /** The phone looks for a face: only happens while face unlock is set up and switched on. */
     public static final int UNLOCK_FACE_START = 1;
     public static final int UNLOCK_FACE_MATCH = 2;
@@ -63,10 +80,14 @@ public final class LinkContract {
     /** ColorOS's own live alerts and capsule stay switched off. */
     public static final int RULE_STOCK_OFF = 1 << 3;
 
+    /** The app's own listener is not bound: pass every notification on. */
+    public static final int RULE_RELAY = 1 << 4;
+
     public static final int FEATURE_ICONS = 1;
     public static final int FEATURE_POPUPS = 1 << 1;
     public static final int FEATURE_STOCK = 1 << 2;
     public static final int FEATURE_UNLOCK = 1 << 3;
+    public static final int FEATURE_RELAY = 1 << 4;
 
     /** Settings.Global, 1 while the island must stay on: read by the hook in the system server. */
     public static final String GUARD = "colorisland_guard";

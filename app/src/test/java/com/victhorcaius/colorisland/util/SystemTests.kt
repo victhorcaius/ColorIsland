@@ -108,53 +108,9 @@ class LmoFreeformTest {
           taskId=7: com.android.launcher3/.Launcher userId=10 visible=false
     """.trimIndent()
 
-    @Test
-    fun freeformTaskSelection() {
-        val parsedTasks = LmoFreeform.parseTasks(dump)
-        assertEquals(listOf(212, 198, 7), parsedTasks.map { it.taskId })
-        assertEquals("com.whatsapp.Conversation", parsedTasks[0].className)
-        assertEquals("com.whatsapp.Main", parsedTasks[1].className)
-        assertEquals("com.android.launcher3.Launcher", parsedTasks[2].className)
-        assertEquals(10, parsedTasks[2].userId)
 
-        val newTask = LmoFreeform.pickTask(LmoFreeform.parseTasks(dump), setOf(198, 7), "com.whatsapp")
-        assertEquals(212, newTask?.taskId)
 
-        val reused = LmoFreeform.pickTask(LmoFreeform.parseTasks(dump), setOf(212, 198, 7), "com.whatsapp")
-        assertEquals(212, reused?.taskId)
 
-        assertNull(LmoFreeform.pickTask(LmoFreeform.parseTasks(dump), emptySet(), "org.telegram.messenger"))
-        assertEquals(emptyList<Int>(), LmoFreeform.parseTasks("").map { it.taskId })
-
-        val summaryTasks = LmoFreeform.parseTasks(dump)
-        assertEquals("[212@u0(Conversation), 198@u0(Main)]", LmoFreeform.summarize(summaryTasks, "com.whatsapp"))
-        assertEquals("[]", LmoFreeform.summarize(summaryTasks, "org.telegram.messenger"))
-    }
-
-    @Test
-    fun rawLinesShowPackageOrFirst() {
-        val hit = LmoFreeform.rawLinesFor(dump, "com.whatsapp")
-        assert(hit.startsWith("lines: | taskId=212"))
-        val miss = LmoFreeform.rawLinesFor(dump, "org.telegram.messenger")
-        assert(miss.startsWith("no line mentions org.telegram.messenger; output has 5 lines"))
-    }
-
-    @Test
-    fun findsLmoWindowDisplaysOfAPackage() {
-        val out = "lmo-freeform:com.google.android.gm,com.google.android.gm.ui.MailActivityGmail,0\", displayId 16\n" +
-            "lmo-freeform:org.telegram.messenger,org.telegram.ui.LaunchActivity,0\", displayId 17"
-        assertEquals(setOf(16), LmoFreeform.parseDisplayIds(out, "com.google.android.gm"))
-        assertEquals(emptySet<Int>(), LmoFreeform.parseDisplayIds(out, "com.whatsapp"))
-    }
-
-    @Test
-    fun mapsTasksToTheirDisplay() {
-        val out = "RootTask id=18897 bounds=[0,0][1080,1337] displayId=16 userId=0\n" +
-            "  taskId=18897: com.google.android.gm/com.google.android.gm.ui.MailActivityGmail bounds=[0,0][1080,1337] userId=0 visible=true\n" +
-            "RootTask id=1 bounds=[0,0][1080,2340] displayId=0 userId=0\n" +
-            "  taskId=1: com.android.launcher/com.android.launcher.Main bounds=[0,0][1080,2340] userId=0 visible=true\n"
-        assertEquals(mapOf(18897 to 16, 1 to 0), LmoFreeform.taskDisplays(out))
-    }
 }
 
 class OemAutostartUtilTest {

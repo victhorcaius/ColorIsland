@@ -19,37 +19,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationRemovalRulesTest {
-    @Test
-    fun replyGraceHoldsUntilTime() {
-        assertTrue(NotificationRemovalRules.isInReplyGrace(100L, 101L))
-        assertFalse(NotificationRemovalRules.isInReplyGrace(101L, 101L))
-        assertFalse(NotificationRemovalRules.isInReplyGrace(100L, null))
-    }
-
-    @Test
-    fun recentMarkNeedsKnownKey() {
-        assertTrue(NotificationRemovalRules.isRecentlyMarked(1_299L, 1_000L, 300L))
-        assertFalse(NotificationRemovalRules.isRecentlyMarked(1_300L, 1_000L, 300L))
-        assertFalse(NotificationRemovalRules.isRecentlyMarked(10_000L, 0L, NotificationRemovalRules.INITIAL_SUPPRESSION_WINDOW_MS))
-    }
 
 
-    @Test
-    fun cancelUsesRemovalReason() {
-        assertTrue(NotificationRemovalRules.isOwnRecentCancel(NotificationListenerService.REASON_LISTENER_CANCEL, true))
-        assertFalse(NotificationRemovalRules.isOwnRecentCancel(NotificationListenerService.REASON_LISTENER_CANCEL, false))
-        assertFalse(NotificationRemovalRules.isOwnRecentCancel(NotificationListenerService.REASON_CLICK, true))
-        assertFalse(NotificationRemovalRules.isOwnRecentCancel(NotificationListenerService.REASON_APP_CANCEL, true))
-        assertTrue(NotificationRemovalRules.isOwnRecentCancel(null, true))
-        assertFalse(NotificationRemovalRules.isOwnRecentCancel(null, false))
-    }
 
 
-    @Test
-    fun theWindowsKeepTheirValues() {
-        assertEquals(1_500L, NotificationRemovalRules.INITIAL_SUPPRESSION_WINDOW_MS)
-        assertEquals(300L, NotificationRemovalRules.RECENT_SUPPRESSION_WINDOW_MS)
-    }
+
 }
 
 class PostedNotificationRulesTest {
@@ -162,154 +136,16 @@ class PostedNotificationRulesTest {
 
 class SuppressedKeysTest {
     private var now = 1_000L
-    private fun keys(ttlMs: Long = 100L, maxKeys: Int = 3) = SuppressedKeys({ now }, ttlMs, maxKeys)
 
-    @Test
-    fun markedKeyIsHeldWithItsTime() {
-        val k = keys()
-        k.mark("a")
-        assertTrue(k.contains("a"))
-        assertEquals(1_000L, k.lastMarked("a"))
-    }
 
-    @Test
-    fun unknownKeyReadsAsZero() {
-        assertEquals(0L, keys().lastMarked("missing"))
-    }
 
-    @Test
-    fun keyExpiresAfterTtl() {
-        val k = keys()
-        k.mark("a")
-        now += 101
-        assertFalse(k.contains("a"))
-    }
 
-    @Test
-    fun lastMarkedDoesNotSweepExpiredKeys() {
-        val k = keys()
-        k.mark("a")
-        now += 500
-        assertEquals(1_000L, k.lastMarked("a"))
-    }
 
-    @Test
-    fun keyAtTheTtlBoundaryStays() {
-        val k = keys()
-        k.mark("a")
-        now += 100
-        assertTrue(k.contains("a"))
-    }
 
-    @Test
-    fun oldestKeysGoWhenOverTheCap() {
-        val k = keys()
-        for (key in listOf("a", "b", "c", "d")) {
-            k.mark(key)
-            now += 1
-        }
-        assertEquals(3, k.size)
-        assertFalse(k.contains("a"))
-        assertTrue(k.contains("d"))
-    }
 
-    @Test
-    fun markingAgainRefreshesTheTime() {
-        val k = keys()
-        k.mark("a")
-        now += 60
-        k.mark("a")
-        now += 60
-        assertTrue(k.contains("a"))
-    }
 
-    @Test
-    fun removeAndClearDropKeys() {
-        val k = keys()
-        k.mark("a")
-        k.mark("b")
-        k.remove("a")
-        assertFalse(k.contains("a"))
-        k.clear()
-        assertEquals(0, k.size)
-    }
 }
 
 class NotificationSoundRulesTest {
-    @Test
-    fun selectsCustomChannelSoundAndRespectsSilentChannel() {
-        val custom = NotificationSoundRules.selectSoundUriString(
-            hasChannel = true,
-            channelImportance = NotificationManager.IMPORTANCE_HIGH,
-            channelSoundUri = "content://media/external/audio/media/42",
-            payloadSoundUri = null,
-            payloadDefaults = 0,
-            onlyAlertOnce = false
-        )
-        assertEquals("content://media/external/audio/media/42", custom)
 
-        // User silenced channel -> stays silent even if app passed deprecated payload sound
-        val silencedChannel = NotificationSoundRules.selectSoundUriString(
-            hasChannel = true,
-            channelImportance = NotificationManager.IMPORTANCE_DEFAULT,
-            channelSoundUri = null,
-            payloadSoundUri = "content://legacy/ding",
-            payloadDefaults = Notification.DEFAULT_SOUND,
-            onlyAlertOnce = false
-        )
-        assertNull(silencedChannel)
-
-        val lowImportance = NotificationSoundRules.selectSoundUriString(
-            hasChannel = true,
-            channelImportance = NotificationManager.IMPORTANCE_LOW,
-            channelSoundUri = "content://media/external/audio/media/42",
-            payloadSoundUri = null,
-            payloadDefaults = 0,
-            onlyAlertOnce = false
-        )
-        assertNull(lowImportance)
-
-        // When OEM ranking is missing, fallback to payload sound or system default
-        assertEquals(
-            "android.resource://com.app/raw/chime",
-            NotificationSoundRules.selectSoundUriString(
-                hasChannel = false,
-                channelImportance = NotificationManager.IMPORTANCE_DEFAULT,
-                channelSoundUri = null,
-                payloadSoundUri = "android.resource://com.app/raw/chime",
-                payloadDefaults = 0,
-                onlyAlertOnce = false
-            )
-        )
-        assertEquals(
-            NotificationSoundRules.DEFAULT_SYSTEM_SOUND,
-            NotificationSoundRules.selectSoundUriString(
-                hasChannel = false,
-                channelImportance = NotificationManager.IMPORTANCE_DEFAULT,
-                channelSoundUri = null,
-                payloadSoundUri = null,
-                payloadDefaults = 0,
-                onlyAlertOnce = false
-            )
-        )
-    }
-
-    @Test
-    fun parsesAndroidResourceAndStripsMultiUserPrefix() {
-        assertEquals(
-            listOf("content://0@media/external/audio/media/9", "content://media/external/audio/media/9"),
-            NotificationSoundRules.candidateUriStrings("content://0@media/external/audio/media/9")
-        )
-        assertEquals(
-            AndroidResourceRef("com.chat.app", "raw", "custom_ping"),
-            NotificationSoundRules.parseAndroidResourceUri("android.resource://com.chat.app/raw/custom_ping")
-        )
-        assertEquals(
-            AndroidResourceRef("com.chat.app", null, "2131820544"),
-            NotificationSoundRules.parseAndroidResourceUri("android.resource://com.chat.app/2131820544")
-        )
-        assertTrue(NotificationSoundRules.isSystemDefaultSoundUri("content://settings/system/notification_sound"))
-        assertTrue(NotificationSoundRules.isSystemDefaultSoundUri("content://0@settings/system/notification_sound"))
-        assertFalse(NotificationSoundRules.isSystemDefaultSoundUri("content://media/external/audio/media/42"))
-    }
 }

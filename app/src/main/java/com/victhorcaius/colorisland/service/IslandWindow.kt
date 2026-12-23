@@ -1,0 +1,229 @@
+/*
+ * Smart Island (2026)
+ * © Animesh Gupta — github.com/agupta07505
+ * Licensed under the GNU GPL v3 License
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ *
+ * Part of ColorIsland, not of the original app.
+ */
+
+package com.victhorcaius.colorisland.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.Region
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.WindowManager.LayoutParams
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.victhorcaius.colorisland.island.LocalGlass
+import com.victhorcaius.colorisland.island.WindowGlass
+import com.victhorcaius.colorisland.util.runCatchingLogged
+
+/**
+ * The window the island is drawn in: as wide as the screen, from its upper edge down. Only the island itself takes a
+ * touch ([touchable]), everything around it belongs to the app below.
+ */
+internal class IslandWindow(
+    private val service: AccessibilityService,
+    private val owners: OverlayViewTreeOwners,
+    /** A touch outside the island; it also reaches the app below. */
+    private val onOutside: () -> Unit,
+    /** Back, while the island has the keyboard. */
+    private val onBack: () -> Unit,
+    /** Where the window's own corner is on the screen, px. */
+    private val onOrigin: (x: Int, y: Int) -> Unit
+) {
+    private val manager = service.getSystemService(WindowManager::class.java)
+    private var view: IslandHostView? = null
+    private var params: LayoutParams? = null
+    private var touch = Rect()
+    private var tallNow = false
+    private var typingNow = false
+
+    val shown: Boolean get() = view != null
+
+    /** [smallHeight] is enough for the capsule, [tallHeight] for an open card. */
+    var smallHeight = 0
+        set(value) {
+            field = value
+            apply()
+        }
+    var tallHeight = 0
+        set(value) {
+            field = value
+            apply()
+        }
+
+    fun show(content: @Composable () -> Unit) {
+        if (view != null) return
+        val host = IslandHostView(service, onOutside, onBack).apply {
+            setViewTreeLifecycleOwner(owners)
+            setViewTreeViewModelStoreOwner(owners)
+            setViewTreeSavedStateRegistryOwner(owners)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent(content)
+            addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val at = IntArray(2)
+                v.getLocationOnScreen(at)
+                onOrigin(at[0], at[1])
+            }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = pushRegion()
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
+        }
+        val p = makeParams()
+        runCatchingLogged(TAG, "Island window not added") {
+            view = host
+            params = p
+            manager.addView(host, p)
+        } ?: run {
+            view = null
+            params = null
+        }
+    }
+
+    fun hide() {
+        val old = view ?: return
+        view = null
+        params = null
+        runCatchingLogged(TAG, "Island window not removed") { manager.removeViewImmediate(old) }
+    }
+
+    fun tall(on: Boolean) {
+        if (tallNow == on) return
+        tallNow = on
+        apply()
+    }
+
+    fun typing(on: Boolean) {
+        if (typingNow == on) return
+        typingNow = on
+        apply()
+        if (on) view?.requestFocus()
+    }
+
+    /** Window px. Empty: the island takes no touch at all. */
+    fun touchable(rect: Rect) {
+        if (touch == rect) return
+        val wasEmpty = touch.isEmpty
+        touch = Rect(rect)
+        if (wasEmpty != touch.isEmpty) apply()
+        pushRegion()
+    }
+
+    private fun pushRegion() {
+        val host = view ?: return
+        runCatchingLogged(TAG, "Touch area not set") { host.rootSurfaceControl?.setTouchableRegion(Region(touch)) }
+    }
+
+    private fun flags(): Int {
+        var flags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            LayoutParams.FLAG_NOT_TOUCH_MODAL or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+            LayoutParams.FLAG_HARDWARE_ACCELERATED
+        if (!typingNow) flags = flags or LayoutParams.FLAG_NOT_FOCUSABLE
+        if (touch.isEmpty) flags = flags or LayoutParams.FLAG_NOT_TOUCHABLE
+        return flags
+    }
+
+    private fun height() = (if (tallNow) tallHeight else smallHeight).coerceAtLeast(1)
+
+    private fun makeParams() = LayoutParams(
+        LayoutParams.MATCH_PARENT, height(), LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags(), PixelFormat.TRANSLUCENT
+    ).apply {
+        title = "ColorIsland"
+        gravity = Gravity.TOP or Gravity.START
+        layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        // The status bar and the hole are what it is about: no room is left for them
+        fitInsetsTypes = 0
+        softInputMode = LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        windowAnimations = 0
+    }
+
+    private fun apply() {
+        val host = view ?: return
+        val p = params ?: return
+        val height = height()
+        val flags = flags()
+        if (p.height == height && p.flags == flags) return
+        p.height = height
+        p.flags = flags
+        runCatchingLogged(TAG, "Island window not updated") { manager.updateViewLayout(host, p) }
+    }
+
+    private companion object {
+        const val TAG = "IslandWindow"
+    }
+}
+
+private class IslandHostView(
+    context: Context,
+    private val onOutside: () -> Unit,
+    private val onBack: () -> Unit
+) : AbstractComposeView(context) {
+    private var body by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    override var shouldCreateCompositionOnAttachedToWindow: Boolean = false
+        private set
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    fun setContent(content: @Composable () -> Unit) {
+        shouldCreateCompositionOnAttachedToWindow = true
+        body = content
+        if (isAttachedToWindow) createComposition()
+    }
+
+    @Composable
+    override fun Content() {
+        CompositionLocalProvider(LocalGlass provides glass) { body?.invoke() }
+    }
+
+    private val glass = WindowGlass(this)
+
+    override fun onAttachedToWindow() {
+        glass.attach()
+        super.onAttachedToWindow()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        glass.detach()
+    }
+
+    override fun getAccessibilityClassName(): CharSequence = javaClass.name
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            onOutside()
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) onBack()
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+}
