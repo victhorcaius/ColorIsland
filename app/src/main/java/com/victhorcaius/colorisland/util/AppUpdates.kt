@@ -41,8 +41,8 @@ object AppUpdates {
     /** The file is not what it should be: damaged, or not signed with the key of this app. */
     class NotGenuine : IOException("not a genuine update")
 
-    /** The newest release of this edition, null when there is none yet. What GitHub calls the latest is the one for root. */
-    suspend fun latest(): Release? = withContext(Dispatchers.IO) { get("$API/releases?per_page=60")?.let(::newestOf) }
+    /** The newest release, null when there is none yet. */
+    suspend fun latest(): Release? = withContext(Dispatchers.IO) { get("$API/releases/latest")?.let(::releaseOf) }
 
     /** The commits that led to the newest tag. */
     suspend fun changes(): Changes? = withContext(Dispatchers.IO) {
@@ -123,7 +123,7 @@ object AppUpdates {
 
     fun openPage(context: Context) {
         runCatchingLogged(TAG, "Page not opened") {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PAGE/releases")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PAGE/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -131,18 +131,15 @@ object AppUpdates {
 
     internal class Tag(val name: String, val sha: String)
 
-    internal fun newestOf(json: String): Release? {
-        val all = JSONArray(json)
-        return (0 until all.length()).map { all.getJSONObject(it) }
-            .filter { VERSION.matches(it.optString("tag_name")) && !it.optBoolean("draft") }
-            .map(::releaseOf).maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
-    }
-
-    private fun releaseOf(release: JSONObject): Release {
+    internal fun releaseOf(json: String): Release {
+        val release = JSONObject(json)
         val files = release.optJSONArray("assets") ?: JSONArray()
-        val apk = (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }
+        val apk = (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { isOurs(it.optString("name")) }
         return Release(bare(release.getString("tag_name")), apk?.optString("browser_download_url"), apk?.optLong("size") ?: 0L)
     }
+
+    /** Both editions are in one release, and the file of the one without root says so in its name. */
+    private fun isOurs(name: String) = name.endsWith(".apk") && ("noroot" in name)
 
     /** Newest version first. GitHub sorts them by letters, and there 1.10 comes before 1.9. */
     internal fun tagsOf(json: String): List<Tag> {
@@ -186,11 +183,9 @@ object AppUpdates {
         return 0
     }
 
-    private fun bare(version: String) = version.trim().removePrefix(EDITION).removePrefix("v").removePrefix("V")
+    private fun bare(version: String) = version.trim().removePrefix("v").removePrefix("V")
 
-    /** Both editions live on one page. The tags of this one begin with its name. */
-    private const val EDITION = "noroot-"
-    private val VERSION = Regex("noroot-[vV]?\\d+(\\.\\d+)*")
+    private val VERSION = Regex("[vV]?\\d+(\\.\\d+)*")
     private val TRAILER = Regex("^(Co-authored-by|Signed-off-by|Reviewed-by|Change-Id):", RegexOption.IGNORE_CASE)
     private const val COPY = "/data/local/tmp/colorisland-update"
 
