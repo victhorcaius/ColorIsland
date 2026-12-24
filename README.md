@@ -4,7 +4,7 @@
 
 **The edition without root, for Android 11 and later.** An island around the front camera that looks and moves like the one
 of ColorOS, for the notifications of every app. It connects once to the wireless debugging of its own phone, the way Shizuku
-does it but without Shizuku, and grants itself what it needs. For ColorOS 15 with root there is the
+does it but without Shizuku, and grants itself what it needs. For ColorOS 14 and 15 with root there is the
 [`main` branch](https://github.com/victhorcaius/ColorIsland/tree/main), which can do more.
 
 > **This is a fork of [Smart Island](https://github.com/agupta07505/SmartIsland) by Animesh Gupta, reworked by vibe
@@ -60,7 +60,7 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 15 wit
 | Icons behind the island | go as whole groups, not one by one |
 | Pop-ups of the phone | go for all apps, or for none |
 | Animation for face and fingerprint unlock | not possible without root |
-| The island of ColorOS | can be switched off in the app, made for ColorOS 15 |
+| The island of ColorOS | can be switched off in the app, made for ColorOS 15, tried nowhere else |
 | Islands of other makers | stay; switch them off in the settings of the phone if that is possible |
 
 Made for a phone with a camera hole near the middle. Without one, or with the lens in a corner, the island is in the middle of
@@ -85,8 +85,16 @@ well. All permissions can also be given by hand, without any pairing.
 On Xiaomi phones turn on *USB debugging (Security settings)* too, on OPPO, OnePlus and realme *Disable permission monitoring*, both
 in Developer options.
 
+**"App blocked to protect your device"?** In some countries Google Play Protect stops every app from a browser, a messenger or a
+file manager that uses accessibility and notification access, and an island cannot do without the two. Installing from a computer
+is not affected: `adb install ColorIsland-noroot-2.0.1.apk`. "App not installed" instead means that the Android on the phone is too old, see
+[What you need](#what-you-need).
+
 **To uninstall**, use *System → Uninstall ColorIsland* inside the app. Icons, pop-ups, the debugging settings and the island of ColorOS go
-back to what they were. Should the last one ever be missing: `adb shell pm enable com.oplus.systemui.plugins`.
+back to what they were.
+
+**The island of ColorOS is still gone after that?** Open *Settings → Apps → Disabled apps*, choose **SystemUIPlugin**, press *Enable* and
+restart the phone. Or from a computer: `adb shell pm enable com.oplus.systemui.plugins`.
 
 **Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
 update is installed only if it is signed with the same key as the app you have.

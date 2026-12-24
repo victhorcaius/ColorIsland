@@ -82,7 +82,7 @@ internal fun Rehearsal(frame: IslandFrame, look: IslandLook, world: IslandWorld,
                         renderEffect = if (moves && look.effects) BlurEffect(r, r, TileMode.Decal) else null
                     })
                 }
-                CapsuleFace(card, frame, false, Modifier.centredAt(frame.centreX, frame.centreY))
+                CapsuleFace(card, frame, false, Modifier.centredAt(frame.centreX, frame.capsuleY))
             }
             if (look.strip) LyricStrip(cards.first(), true, look.stripTwo, blob, frame, 0.4f) { Words }
             if (look.effects) LensGlow(true, Eye(frame.centreX, frame.centreY, frame.hole.size), frame.density)

@@ -140,6 +140,8 @@
     <string name="notes_done">Đã hiểu</string>
     <string name="note_uninstall_title">Khi muốn gỡ app</string>
     <string name="note_uninstall">Khi gỡ cài đặt, bạn nên vào tab Hệ thống của app rồi bấm Gỡ ColorIsland, để đảm bảo mọi thứ được dọn dẹp sạch sẽ.</string>
+    <string name="note_bank_title">Khi dùng app ngân hàng</string>
+    <string name="note_bank">Muốn sử dụng app ngân hàng thì phải ẩn root hoặc tắt toàn bộ cài đặt đã bật trong \"Tùy chọn nhà phát triển\" và quyền Trợ năng của ứng dụng.</string>
     <string name="update_check">Kiểm tra cập nhật</string>
     <string name="update_looking">Đang kiểm tra…</string>
     <string name="update_latest">Bạn đang dùng bản mới nhất.</string>

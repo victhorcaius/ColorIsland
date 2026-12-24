@@ -376,7 +376,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
         // Room for the words of a song, and only while there is one
         collect("Room", combine(frame, settings, brain.scene.map { it.song != null }.distinctUntilChanged()) { f, s, song ->
-            f.centreY + f.capsuleHeight / 2f + max(28f * f.density, if (song && s.showMusicLyrics && s.lyricStrip) f.stripReach(s.lyricStripTwo) else 0f)
+            f.capsuleY + f.capsuleHeight / 2f + max(28f * f.density, if (song && s.showMusicLyrics && s.lyricStrip) f.stripReach(s.lyricStripTwo) else 0f)
         }.distinctUntilChanged()) { window.smallHeight = ceil(it).toInt() }
         collect("Scenes", brain.scene) { scene ->
             if (scene.stage == Stage.Card || scene.stage == Stage.Unlock) window.tall(true)

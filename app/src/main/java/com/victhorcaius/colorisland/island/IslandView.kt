@@ -521,7 +521,7 @@ private fun GraphicsLayerScope.follow(shown: Face, trail: Trail, blob: Blob, fra
         }
         shown is Face.Capsule && trail.now is Face.Card -> {
             // The capsule stays at the lens and draws together while the card leaves it
-            middle = frame.centreY
+            middle = frame.capsuleY
             s = 0.6f + 0.4f * alpha
         }
         shown is Face.Dot -> {
@@ -529,7 +529,7 @@ private fun GraphicsLayerScope.follow(shown: Face, trail: Trail, blob: Blob, fra
             s = (e.height / own.height).coerceIn(0.1f, 1.6f)
         }
         shown is Face.Capsule -> {
-            middle = frame.centreY
+            middle = frame.capsuleY
             s = (e.width / own.width).coerceIn(0.1f, 1.15f)
         }
         else -> return
@@ -589,11 +589,11 @@ private fun Resting(blob: Blob, card: IslandNotification?, frame: IslandFrame, l
     LaunchedEffect(seen > 0.02f, size.value) {
         val w = size.value.width / 2f
         val h = frame.capsuleHeight / 2f
-        blob.resting = if (seen > 0.02f && w > 0f) Extent(frame.centreX - w, frame.centreY - h, frame.centreX + w, frame.centreY + h, h) else null
+        blob.resting = if (seen > 0.02f && w > 0f) Extent(frame.centreX - w, frame.capsuleY - h, frame.centreX + w, frame.capsuleY + h, h) else null
     }
     if (shown == null || seen <= 0.01f) return
     Box(
-        Modifier.centredAt(frame.centreX, frame.centreY).onSizeChanged { size.value = it }.graphicsLayer {
+        Modifier.centredAt(frame.centreX, frame.capsuleY).onSizeChanged { size.value = it }.graphicsLayer {
             clip = true
             val w = frame.hole.size + (this.size.width - frame.hole.size) * seen
             val h = frame.hole.size + (this.size.height - frame.hole.size) * seen
@@ -889,7 +889,7 @@ private fun goalOf(scene: Scene, face: Face, frame: IslandFrame, size: IntSize?)
         Face.None -> Goal(frame.restSize, frame.restSize, frame.restTop, frame.restSize / 2f)
         is Face.Dot -> round(frame.hole.size)
         is Face.Unlock -> frame.scanTile().let { Goal(it.width, it.height, frame.capsuleTop, frame.scanRadius()) }
-        is Face.Capsule, Face.Plain -> Goal(frame.capsuleWidth, frame.capsuleHeight, frame.centreY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
+        is Face.Capsule, Face.Plain -> Goal(frame.capsuleWidth, frame.capsuleHeight, frame.capsuleY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
         is Face.Card -> size?.let { Goal(frame.cardWidth, it.height.toFloat(), frame.cardTop, frame.cardRadius, card = true) }
     }.takeIf { scene.stage == faceStage(face) }
 }
@@ -1015,7 +1015,7 @@ private fun FaceContent(
             DotFace(it, with(LocalDensity.current) { frame.hole.size.toDp() }, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
         }
         is Face.Capsule -> if (card != null) {
-            CapsuleFace(card, frame, look.private, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
+            CapsuleFace(card, frame, look.private, Modifier.centredAt(frame.centreX, frame.capsuleY).then(measured))
         }
         is Face.Card -> if (card != null) {
             val body = bodies.of(shown.body)

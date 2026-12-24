@@ -140,6 +140,8 @@
     <string name="notes_done">Got it</string>
     <string name="note_uninstall_title">If you want to remove the app</string>
     <string name="note_uninstall">To uninstall, open the System tab of the app and tap Uninstall ColorIsland. That way everything is cleaned up properly.</string>
+    <string name="note_bank_title">If you use banking apps</string>
+    <string name="note_bank">To use banking apps you have to hide root, or turn off everything that was switched on in \"Developer options\" and the accessibility permission of this app.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_looking">Checking…</string>
     <string name="update_latest">You have the latest version.</string>

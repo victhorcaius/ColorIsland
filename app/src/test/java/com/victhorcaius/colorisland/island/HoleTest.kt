@@ -58,11 +58,24 @@ class HoleTest {
 
     @Test
     fun `width and height are what the user has set, each for itself`() {
-        for (wide in listOf(90, 140, 240)) for (high in listOf(30, 44)) {
+        for (wide in listOf(90, 140, 240, 290)) for (high in listOf(30, 44)) {
             val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, wide, high)
             assertEquals(wide * 3f, f.capsuleWidth, 0.01f)
             assertEquals(high * 3f, f.capsuleHeight, 0.01f)
             assertTrue("a sign has room beside the lens", f.sideLimit >= 24f * 3f)
+        }
+    }
+
+    @Test
+    fun `whatever size is chosen, it stays on the screen with its bubbles`() {
+        for (screen in listOf(1080f, 1256f)) for (wide in ColorIslandSettings.WIDTH step 10) for (high in ColorIslandSettings.HEIGHT step 5) {
+            val f = IslandFrame.of(screen, 3f, Hole(screen / 2f, 78f, 72f), 0f, 0f, wide, high)
+            val what = "$wide x $high on $screen"
+            if (high <= 44) assertEquals("the middle is the lens: $what", f.centreY, f.capsuleY, 0f)
+            assertTrue("not above the screen: $what", f.capsuleY - f.capsuleHeight / 2f >= 0f)
+            assertTrue("the lens is in it: $what", f.hole.bottom <= f.capsuleY + f.capsuleHeight / 2f)
+            assertTrue("nothing beside the screen: $what", f.capsuleWidth / 2f + f.bubbleReach <= screen / 2f)
+            assertTrue("a card is below it: $what", f.cardTop >= f.capsuleY + f.capsuleHeight / 2f)
         }
     }
 

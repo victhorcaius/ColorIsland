@@ -365,8 +365,8 @@ private fun Strip(
     // It comes out from behind the capsule and grows to its size on the way
     fun extent(): Extent {
         val p = out.value
-        val from = frame.centreY - height / 2f
-        val to = frame.centreY + frame.capsuleHeight / 2f + frame.stripGap
+        val from = frame.capsuleY - height / 2f
+        val to = frame.capsuleY + frame.capsuleHeight / 2f + frame.stripGap
         val w = min(frame.capsuleHeight, width) + (width - min(frame.capsuleHeight, width)) * p
         val h = height * (0.7f + 0.3f * p.coerceAtMost(1f))
         val top = from + (to - from) * p + (height - h) / 2f
@@ -374,7 +374,7 @@ private fun Strip(
         return Extent(x - w / 2f, top, x + w / 2f, top + h, min(radius, h / 2f))
     }
     // No larger than it has to be: the window is as high as the screen while a card is open, and every line is a layer of this size
-    val reach = with(LocalDensity.current) { (frame.centreY + frame.capsuleHeight / 2f + frame.stripReach(two) + 24f * d).toDp() }
+    val reach = with(LocalDensity.current) { (frame.capsuleY + frame.capsuleHeight / 2f + frame.stripReach(two) + 24f * d).toDp() }
     Box(
         Modifier.fillMaxWidth().height(reach).graphicsLayer {
             alpha = soft(out.value * 1.35f)

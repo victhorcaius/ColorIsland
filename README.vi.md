@@ -4,7 +4,7 @@
 
 **Bản không cần root, cho Android 11 trở lên.** Đảo thông báo quanh camera trước, nhìn và chuyển động giống đảo của ColorOS,
 dùng được với thông báo của mọi app. App kết nối một lần với Gỡ lỗi không dây của chính máy, cùng cách với Shizuku nhưng không cần
-cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 15 đã root thì dùng
+cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 14, 15 đã root thì dùng
 [nhánh `main`](https://github.com/victhorcaius/ColorIsland/tree/main), làm được nhiều hơn.
 
 > **Đây là bản fork của [Smart Island](https://github.com/agupta07505/SmartIsland) (tác giả Animesh Gupta), được vibe code
@@ -78,8 +78,15 @@ ghép nối lại. Trước lúc đó đảo vẫn chạy, chỉ là icon và th
 Máy Xiaomi cần bật thêm *Gỡ lỗi USB (Cài đặt bảo mật)*, máy OPPO, OnePlus, realme bật *Tắt giám sát quyền*, đều trong Tuỳ chọn nhà
 phát triển.
 
+**Máy báo "Ứng dụng bị chặn để bảo vệ thiết bị"?** Ở một số nước, Google Play Protect chặn mọi app cài từ trình duyệt, app nhắn tin
+hay trình quản lý file mà có dùng Trợ năng và đọc thông báo, còn đảo thì không thể thiếu hai quyền này. Cài từ máy tính thì không bị:
+`adb install ColorIsland-noroot-2.0.1.apk`. Nếu máy báo "Chưa cài đặt ứng dụng" thì Android trên máy quá cũ, xem [Cần gì](#cần-gì).
+
 **Khi gỡ cài đặt**, hãy vào *Hệ thống → Gỡ ColorIsland* trong app. Icon, thông báo nổi, các cài đặt
-gỡ lỗi và đảo gốc của ColorOS sẽ trở lại như cũ. Nếu lỡ mất đảo gốc: `adb shell pm enable com.oplus.systemui.plugins`.
+gỡ lỗi và đảo gốc của ColorOS sẽ trở lại như cũ.
+
+**Gỡ xong mà đảo gốc vẫn mất?** Vào *Cài đặt → Ứng dụng → Ứng dụng đã tắt*, chọn **SystemUIPlugin**, bấm *Bật* rồi khởi động lại máy.
+Hoặc dùng máy tính: `adb shell pm enable com.oplus.systemui.plugins`.
 
 **Cập nhật và nhật ký thay đổi** nằm trong tab Hệ thống. App không tự kiểm tra ngầm, chỉ khi bạn bấm nút. Bản mới chỉ được cài
 nếu ký cùng khoá với app đang dùng.

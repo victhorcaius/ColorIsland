@@ -94,10 +94,10 @@ data class ColorIslandSettings(
         const val MIN_IDLE_TIMEOUT_MS = 1_000
         const val MAX_IDLE_TIMEOUT_MS = 60_000
 
-        val MOVE_X = -40f..40f
-        val MOVE_Y = -20f..20f
-        val WIDTH = 90..240
-        val HEIGHT = 24..44
+        val MOVE_X = -65f..65f
+        val MOVE_Y = -20f..45f
+        val WIDTH = 90..290
+        val HEIGHT = 24..94
         val BUBBLES = 0..2
         val GAP = 0..40
     }
