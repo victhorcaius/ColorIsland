@@ -85,7 +85,7 @@ internal fun AppRoot(repository: ColorIslandSettingsRepository, notifications: I
             }
         }
     }
-    AppTheme(settings.themeMode) {
+    AppTheme(settings.themeMode, settings.effects) {
         Box(Modifier.fillMaxSize()) {
             GlassLight()
             AnimatedContent(

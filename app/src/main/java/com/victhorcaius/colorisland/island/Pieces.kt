@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +34,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -59,7 +60,9 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TimerRings
 import com.victhorcaius.colorisland.util.ArtworkPalette
+import com.victhorcaius.colorisland.util.ArtworkTint
 import com.victhorcaius.colorisland.util.Letterbox
+import com.victhorcaius.colorisland.util.Textures
 import com.victhorcaius.colorisland.util.quietly
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
@@ -116,22 +119,28 @@ internal fun Line(
 
 @Composable
 internal fun Picture(bitmap: Bitmap?, size: Dp, shape: Shape = CircleShape, modifier: Modifier = Modifier) {
-    val image = remember(bitmap) { bitmap?.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } } } ?: return
+    val px = with(LocalDensity.current) { size.toPx() }
+    val image = remember(bitmap, px) { bitmap?.let { drawable(Textures.picture(it)?.of(px) ?: it) } } ?: return
     Image(image, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
 }
 
 /** A cover without the black bars that a still from a video brings along. */
 @Composable
 internal fun CoverImage(bitmap: Bitmap, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
+    val px = with(LocalDensity.current) { size.toPx() }
+    val ready = remember(bitmap, px) { Textures.cover(bitmap)?.of(px)?.let(::drawable) }
+    if (ready != null) return Image(ready, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
     // Each cover has its own: what was cut from the one before may lie outside of a smaller one
     var area by remember(bitmap) { mutableStateOf(Letterbox.known(bitmap)) }
     LaunchedEffect(bitmap) { if (area == null) area = withContext(Dispatchers.Default) { Letterbox.area(bitmap) } }
-    val image = remember(bitmap) { bitmap.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } } } ?: return
+    val image = remember(bitmap) { drawable(bitmap) } ?: return
     val painter = remember(image, area) {
         area?.let { BitmapPainter(image, IntOffset(it.left, it.top), IntSize(it.width, it.height)) } ?: BitmapPainter(image)
     }
     Image(painter, null, modifier.size(size).clip(shape), contentScale = ContentScale.Crop)
 }
+
+private fun drawable(bitmap: Bitmap): ImageBitmap? = bitmap.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } }
 
 /** Round for people and covers in the capsule, a soft square for apps. */
 internal fun iconShape(size: Dp): Shape = RoundedCornerShape(size * 0.27f)
@@ -204,16 +213,10 @@ internal fun rememberSongPosition(card: IslandNotification): Long? {
 /** Bars that move with the music, thirty times a second and only while it plays. */
 @Composable
 internal fun SoundBars(playing: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val run = playing && LocalAwake.current
+    val seconds = rememberSeconds(playing && LocalAwake.current)
     val level by animateFloatAsState(if (playing) 1f else 0f, tween(260), label = "level")
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(run) {
-        while (run) {
-            t += 0.033f
-            delay(33L)
-        }
-    }
     Canvas(modifier) {
+        val t = seconds()
         val gap = size.width / (BARS * 2 - 1)
         for (i in 0 until BARS) {
             val wave = 0.5f + 0.32f * sin(t * (5.1f + i * 1.37f) + i * 1.9f) + 0.18f * sin(t * (8.3f - i * 0.9f) + i)
@@ -258,25 +261,17 @@ internal fun RecordDot(running: Boolean, size: Dp, color: Color = Ink.Red) {
 /** A light colour out of a song's cover, so that it reads on black. */
 @Composable
 internal fun coverColor(cover: Bitmap?, otherwise: Color = Ink.Teal): Color {
-    var color by remember(cover) { mutableStateOf<Color?>(null) }
+    // Known already as a rule, and then it is there from the first frame on
+    val ready = remember(cover) { cover?.let { Textures.cover(it) ?: Textures.picture(it) } }
+    var color by remember(cover) { mutableStateOf(ready?.tint?.let(::onBlack)) }
     LaunchedEffect(cover) {
-        val bitmap = cover?.takeUnless { it.isRecycled } ?: return@LaunchedEffect
-        color = withContext(Dispatchers.Default) {
-            quietly {
-                val small = Bitmap.createScaledBitmap(
-                    if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap,
-                    24, 24, true
-                )
-                val pixels = IntArray(24 * 24)
-                small.getPixels(pixels, 0, 24, 0, 0, 24, 24)
-                ArtworkPalette.dominantTint(pixels)?.let {
-                    Color.hsv(it.hue.mod(360f), it.saturation.coerceIn(0.25f, 0.72f), 1f)
-                }
-            }
-        }
+        val bitmap = cover?.takeUnless { ready != null || it.isRecycled } ?: return@LaunchedEffect
+        color = withContext(Dispatchers.Default) { ArtworkPalette.fromBitmap(bitmap)?.let(::onBlack) }
     }
     return color ?: otherwise
 }
+
+private fun onBlack(tint: ArtworkTint) = Color.hsv(tint.hue.mod(360f), tint.saturation.coerceIn(0.25f, 0.72f), 1f)
 
 /** An app's own button picture as a mask, to be drawn in white like the others. */
 internal fun asGlyph(bitmap: Bitmap): Painter? = bitmap.takeUnless { it.isRecycled }?.let { quietly { BitmapPainter(it.asImageBitmap()) } }

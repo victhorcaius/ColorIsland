@@ -229,6 +229,9 @@
     <string name="place_height">Height</string>
     <string name="always_there">Always show the island</string>
     <string name="always_there_note">Without notifications there is a plain black bar around the camera. Swipe it away like any other.</string>
+    <string name="effects">Rich effects</string>
+    <string name="effects_note">Frosted glass, glow and blur while things move.</string>
+    <string name="effects_off_note">Pure black and simple graphics, easier on slower phones.</string>
     <string name="setup_link">Wireless debugging</string>
     <string name="link_on">Connected.</string>
     <string name="link_on_for_now">Connected, but only until the Wi-Fi goes off.</string>

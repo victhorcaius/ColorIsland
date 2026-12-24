@@ -68,6 +68,7 @@ internal object Keys {
     val ClockGap = intPreferencesKey("clock_gap")
     val BatteryGap = intPreferencesKey("battery_gap")
     val Spin = booleanPreferencesKey("spin_cover")
+    val Effects = booleanPreferencesKey("effects")
     val OnLockScreen = booleanPreferencesKey("show_on_lock_screen")
     val OnlyCallsOnLockScreen = booleanPreferencesKey("hide_all_on_lock_screen")
     val LockScreenPrivacy = stringPreferencesKey("lock_screen_privacy")
@@ -105,6 +106,7 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         bubbles = (p[Keys.Bubbles] ?: if (p[Keys.Bubble] == false) 0 else d.bubbles).coerceIn(ColorIslandSettings.BUBBLES),
         middle = MiddleKind.read(p[Keys.Middle]) ?: d.middle,
         spinCover = p[Keys.Spin] ?: d.spinCover,
+        effects = p[Keys.Effects] ?: d.effects,
         showOnLockScreen = p[Keys.OnLockScreen] ?: d.showOnLockScreen,
         hideAllOnLockScreen = p[Keys.OnlyCallsOnLockScreen] ?: d.hideAllOnLockScreen,
         lockScreenPrivacy = p[Keys.LockScreenPrivacy] ?: d.lockScreenPrivacy,
@@ -143,6 +145,7 @@ internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
     p[Keys.Bubbles] = s.bubbles
     p[Keys.Middle] = MiddleKind.write(s.middle)
     p[Keys.Spin] = s.spinCover
+    p[Keys.Effects] = s.effects
     p[Keys.OnLockScreen] = s.showOnLockScreen
     p[Keys.OnlyCallsOnLockScreen] = s.hideAllOnLockScreen
     p[Keys.LockScreenPrivacy] = s.lockScreenPrivacy

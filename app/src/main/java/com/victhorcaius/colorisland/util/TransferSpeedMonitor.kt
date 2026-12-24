@@ -7,7 +7,6 @@
 
 package com.victhorcaius.colorisland.util
 
-import com.victhorcaius.colorisland.model.say
 import android.content.Context
 import android.media.AudioManager
 import android.net.ConnectivityManager
@@ -20,11 +19,13 @@ import com.victhorcaius.colorisland.model.FallbackTitles
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TransferKind
+import com.victhorcaius.colorisland.model.say
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Pure state machine behind the network-speed fallback: turns "bytes per second" samples into IDLE / DOWNLOAD / UPLOAD
@@ -124,7 +125,8 @@ class TransferSpeedMonitor(
     fun start() {
         if (job?.isActive == true) return
         if (TrafficStats.getTotalRxBytes() == TrafficStats.UNSUPPORTED.toLong()) return
-        job = scope.launch {
+        // The system is asked several things each time, which is nothing for the thread that draws
+        job = scope.launch(Dispatchers.Default) {
             runSuspendCatchingLogged(TAG, "Transfer speed loop failed") { loop() }
         }
     }
@@ -225,8 +227,8 @@ class TransferSpeedMonitor(
         private const val TAG = "TransferSpeedMonitor"
         const val KEY_DOWNLOAD = "system_net_download"
         const val KEY_UPLOAD = "system_net_upload"
-        private const val SAMPLE_MS = 1_000L
-        private const val IDLE_EXTRA_MS = 2_000L
+        private const val SAMPLE_MS = 2_000L
+        private const val IDLE_EXTRA_MS = 6_000L
         private const val POST_EVERY_MS = 2_000L
     }
 }

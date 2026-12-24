@@ -394,7 +394,7 @@ private fun PhoneScreen(
     LaunchedEffect(state.shade) { onNeed(if (state.shade) SHADE_DP * phone.density else 0f) }
     val look = remember(s, typing) {
         IslandLook(
-            speed = AnimationSpeed.fromId(s.animSpeedPortrait), lyrics = s.showMusicLyrics, strip = s.lyricStrip, stripTwo = s.lyricStripTwo, words = DemoWords::of, bubbles = s.bubbles, spin = s.spinCover, typing = typing
+            speed = AnimationSpeed.fromId(s.animSpeedPortrait), lyrics = s.showMusicLyrics, strip = s.lyricStrip, stripTwo = s.lyricStripTwo, words = DemoWords::of, bubbles = s.bubbles, spin = s.spinCover, effects = s.effects, typing = typing
         )
     }
     val strength by rememberUpdatedState(s.hapticStrength)

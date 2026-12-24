@@ -48,6 +48,9 @@ internal interface GlassMaker {
 
 internal val LocalGlass = staticCompositionLocalOf<GlassMaker> { NoGlass }
 
+/** False: no glass, no light and no blur, only black. */
+internal val LocalEffects = staticCompositionLocalOf { true }
+
 internal object NoGlass : GlassMaker {
     override val blurs = false
     override fun pane(): GlassPane? = null
@@ -195,6 +198,17 @@ internal fun DrawScope.glassBody(e: Extent, clear: Float, pane: GlassPane?, pain
         )
     }
     rim(e, paint.rim, light)
+}
+
+/** A card without effects: black, with a thin edge that keeps it apart from a dark screen and from the next card. */
+internal fun DrawScope.blackBody(e: Extent, clear: Float) {
+    drawRoundRect(Ink.Body, Offset(e.left, e.top), Size(e.width, e.height), CornerRadius(e.radius))
+    if (clear <= 0.01f) return
+    val w = 1.dp.toPx()
+    drawRoundRect(
+        Color.White.copy(alpha = 0.14f * clear), Offset(e.left + w / 2f, e.top + w / 2f), Size(e.width - w, e.height - w),
+        CornerRadius((e.radius - w / 2f).coerceAtLeast(0f)), Stroke(w)
+    )
 }
 
 internal fun DrawScope.rim(e: Extent, edge: Brush, light: Light?, reach: Float = 120.dp.toPx()) {

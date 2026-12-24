@@ -258,18 +258,20 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     private fun startRecordingWatchdog() {
         if (recordingWatchdog?.isActive == true) return
+        // Sample cards from the Demo tab have no notification behind them on purpose
+        fun recordings(all: List<IslandNotification>) = all.filter {
+            (it.mode == IslandMode.ScreenRecording || it.mode == IslandMode.AudioRecording) && !DemoEvents.isDemoKey(it.key)
+        }
         recordingWatchdog = serviceScope.launch {
             while (true) {
-                delay(500L)
-                // Sample cards from the Demo tab have no notification behind them on purpose
-                val cards = notificationRepository.notifications.value.filter {
-                    (it.mode == IslandMode.ScreenRecording || it.mode == IslandMode.AudioRecording) &&
-                        !DemoEvents.isDemoKey(it.key)
-                }
-                if (cards.isEmpty()) {
+                // Nothing to watch and nobody to wake as long as nothing is recorded
+                if (recordings(notificationRepository.notifications.value).isEmpty()) {
                     clocks.clearRecordings()
-                    continue
+                    notificationRepository.notifications.first { recordings(it).isNotEmpty() }
                 }
+                delay(500L)
+                val cards = recordings(notificationRepository.notifications.value)
+                if (cards.isEmpty()) continue
                 val active = runCatchingLogged(TAG, "Recording watchdog could not read notifications") {
                     inTheShade()?.toList()
                 } ?: continue

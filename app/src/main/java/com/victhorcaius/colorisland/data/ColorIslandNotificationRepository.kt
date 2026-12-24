@@ -15,6 +15,7 @@ import com.victhorcaius.colorisland.model.TransferTick
 import com.victhorcaius.colorisland.model.TransferTickHold
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.OemDeviceRules
+import com.victhorcaius.colorisland.util.Textures
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,6 +90,7 @@ class ColorIslandNotificationRepository(
 
     override fun postNotification(notification: IslandNotification, autoExpand: Boolean) {
         TimerRings.feed(notification)
+        Textures.ahead(notification)
         synchronized(lock) {
             val now = nowMs()
             if (tick.active(now) && notification.key != tick.key) {
@@ -150,6 +152,7 @@ class ColorIslandNotificationRepository(
             val new = transform(old)
             // Same card, nothing changed: keep the very same list so no collector wakes up
             if (new == old) return@update existing
+            Textures.ahead(new)
             existing.toMutableList().also { it[index] = new }
         }
     }

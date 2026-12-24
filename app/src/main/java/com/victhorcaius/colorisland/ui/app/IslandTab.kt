@@ -144,6 +144,10 @@ internal fun IslandTab(editor: SettingsEditor, deck: DemoDeck, gate: Gate) {
     }
 
     Group(stringResource(R.string.motion_title)) {
+        SwitchRow(
+            stringResource(R.string.effects), s.effects, { on -> set { it.copy(effects = on) } },
+            note = stringResource(if (s.effects) R.string.effects_note else R.string.effects_off_note)
+        )
         Choice(stringResource(R.string.motion_speed)) {
             ChoiceBar(
                 listOf(

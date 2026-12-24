@@ -40,6 +40,7 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 15 wit
   they are still off, the button next to them on the open card lets you show where a line begins
 - Hides by itself after a time you choose, or never. With never it can also be there without any notification, as a plain black bar
   around the camera that is swiped away like everything else
+- Glass, glow and blur can be switched off: the island is then plain black and easier on slower phones
 - At the camera it has the same size whatever is in it; you set width and height each for itself
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
