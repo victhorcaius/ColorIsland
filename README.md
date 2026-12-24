@@ -27,6 +27,9 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 15 wit
   next on either side. Past the last one the island goes completely behind the camera, so nothing burns in
 - An open island lists the others below the first card, as many as the screen holds; a line below says how many more there
   are and leads to them
+- A shelf on the island: drag pictures, stickers, videos, text, links or files from any app that lets go of them onto the island
+  and they wait there, five at a time. Tap one to copy it, hold it to drag it out into another app. Where nothing can be dragged,
+  the share button has *Island shelf*
 - New messages open by themselves (can be switched off). When one app sends several in a row, the card is smaller from the
   second one on; while Do Not Disturb is on they stay small, or the island goes altogether
 - Hides the notification icons of the status bar, the clock or the battery when it reaches them, and keeps the phone's own

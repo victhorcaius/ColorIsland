@@ -109,6 +109,7 @@ import androidx.compose.ui.unit.sp
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.LyricLine
 import com.victhorcaius.colorisland.model.say
+import com.victhorcaius.colorisland.shelf.LocalDrag
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.UnlockScan
@@ -356,6 +357,18 @@ internal fun IslandView(
         // The size stays, so a small bounce tells that there is something else in it now
         if (heart != null && (trail.before is Face.Capsule || trail.before == Face.Plain)) blob.bounce()
     }
+    // What is dragged above the card is a light on the glass, and the card comes a little towards it
+    val drag = LocalDrag.current
+    LaunchedEffect(blob, drag.on && drag.inside) {
+        if (drag.on && drag.inside) {
+            launch { blob.lit.animateTo(1f, tween(160)) }
+            blob.press.animateTo(-0.8f, spring(0.5f, 380f))
+        } else if (blob.press.value < 0f) {
+            launch { blob.lit.animateTo(0f, tween(320)) }
+            blob.press.animateTo(0f, spring(0.6f, 300f))
+        }
+    }
+    LaunchedEffect(blob, drag) { snapshotFlow { drag.at }.collect { if (drag.on) blob.light = it } }
     val under = if (more.isEmpty()) 0 else moreHeight.intValue
     LaunchedEffect(blob, goal?.width, goal?.height, goal?.top, face::class, under, reachRight, reachLeft) {
         if (goal != null) aim(sceneNow, goal.extent(frameNow).let { it.copy(left = it.left - reachLeft, right = it.right + reachRight, bottom = it.bottom + under) })

@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.Notifications
@@ -69,7 +70,7 @@ import kotlin.math.roundToInt
 /** The sign and colour an event is known by. */
 internal class Sign(val icon: ImageVector, val color: Color)
 
-internal fun signOf(card: IslandNotification): Sign = when (IslandEvent.forNotification(card)) {
+internal fun signOf(card: IslandNotification): Sign = if (card.mode == IslandMode.Shelf) ShelfTray else when (IslandEvent.forNotification(card)) {
     IslandEvent.PLUGGED_IN, IslandEvent.FULLY_CHARGED -> Sign(Icons.Rounded.Bolt, Ink.Green)
     IslandEvent.PLUGGED_OUT -> Sign(Icons.Rounded.BatteryStd, Ink.Text)
     IslandEvent.LOW_BATTERY -> Sign(Icons.Rounded.BatteryAlert, Ink.Red)
@@ -105,6 +106,8 @@ internal fun signOf(card: IslandNotification): Sign = when (IslandEvent.forNotif
     IslandEvent.STOPWATCH -> Sign(Icons.Rounded.Alarm, Ink.Orange)
     IslandEvent.NOTIFICATION, IslandEvent.FACE_UNLOCK, null -> Sign(Icons.Rounded.Notifications, Ink.Blue)
 }
+
+private val ShelfTray = Sign(Icons.Rounded.MoveToInbox, Ink.Teal)
 
 /** Picture of a card in the capsule and the ring: a cover, a person, else the app. */
 internal fun pictureOf(card: IslandNotification): Bitmap? = when (card.mode) {
@@ -173,6 +176,7 @@ internal fun LeftSign(card: IslandNotification, sign: Sign, size: Dp) {
     when {
         card.mode == IslandMode.ScreenRecording || card.mode == IslandMode.AudioRecording ->
             Box(Modifier.size(size), Alignment.Center) { RecordDot(!card.recordingPaused, size * 0.52f) }
+        card.mode == IslandMode.Shelf -> ShelfSign(size)
         card.mode == IslandMode.Timer -> {
             val left = card.clockMs(System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()) ?: 0L
             val total = card.timerTotalMs ?: 0L
@@ -219,6 +223,7 @@ private fun RightValue(card: IslandNotification, sign: Sign, icon: Dp, private: 
             Line(clock.orEmpty(), figures = true)
         IslandMode.Hotspot, IslandMode.Flashlight -> Line(say("Bật", "On"), color = sign.color)
         IslandMode.Volume -> Line(card.text, figures = true)
+        IslandMode.Shelf -> Line(say("${card.progress} mục", if (card.progress == 1) "1 item" else "${card.progress} items"))
         IslandMode.Battery -> Line(Regex("\\d+\\s*%").find(card.text)?.value ?: card.text, color = sign.color, figures = true)
         IslandMode.Bluetooth ->
             Line(percentOf(card)?.takeIf { it > 0 }?.let { "$it%" } ?: card.title.ifBlank { card.text }, color = sign.color)

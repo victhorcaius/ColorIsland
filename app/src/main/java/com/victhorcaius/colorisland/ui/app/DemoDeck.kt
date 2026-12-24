@@ -18,6 +18,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.SystemClock
+import android.view.View
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AvTimer
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoveToInbox
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Navigation
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -46,6 +48,7 @@ import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.island.CardActions
 import com.victhorcaius.colorisland.island.IslandBrain
 import com.victhorcaius.colorisland.island.IslandFilter
+import com.victhorcaius.colorisland.island.ShelfCard
 import com.victhorcaius.colorisland.model.CallActionRole
 import com.victhorcaius.colorisland.model.CallEnd
 import com.victhorcaius.colorisland.model.CallEndReason
@@ -60,12 +63,16 @@ import com.victhorcaius.colorisland.model.VolumeDirection
 import com.victhorcaius.colorisland.model.VolumeStates
 import com.victhorcaius.colorisland.model.VolumeStream
 import com.victhorcaius.colorisland.model.say
+import com.victhorcaius.colorisland.shelf.ShelfHost
+import com.victhorcaius.colorisland.shelf.ShelfItem
+import com.victhorcaius.colorisland.shelf.ShelfKind
 import com.victhorcaius.colorisland.util.UnlockScan
 import com.victhorcaius.colorisland.util.demoNoopIntent
 import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** What can be sent to the little phone. */
@@ -85,7 +92,8 @@ internal enum class DemoKind(val label: Int, val icon: ImageVector) {
     Ringer(R.string.event_ringer, Icons.Rounded.NotificationsOff),
     Volume(R.string.event_volume, Icons.Rounded.VolumeUp),
     Buds(R.string.demo_buds, Icons.Rounded.Headphones),
-    Torch(R.string.event_torch, Icons.Rounded.FlashlightOn)
+    Torch(R.string.event_torch, Icons.Rounded.FlashlightOn),
+    Shelf(R.string.demo_shelf, Icons.Rounded.MoveToInbox)
 }
 
 /**
@@ -189,6 +197,34 @@ internal class DemoDeck(context: Context, repository: INotificationRepository, p
             delay(READ_MS)
             remove(card.key)
         }
+    }
+
+    // ---- the shelf, with a few things already on it
+
+    val shelf: ShelfHost = object : ShelfHost {
+        override val items = MutableStateFlow(emptyList<ShelfItem>())
+        override val thumbs = MutableStateFlow(emptyMap<String, Bitmap>())
+        override val coming = MutableStateFlow(0)
+        override val refused = MutableStateFlow(false)
+        override fun copy(item: ShelfItem) = Unit
+        override fun open(item: ShelfItem) = Unit
+        override fun share(items: List<ShelfItem>) = Unit
+        override fun dragOut(view: View, items: List<ShelfItem>) = false
+        override fun remove(items: List<ShelfItem>) {
+            this.items.value -= items.toSet()
+            val key = DemoKind.Shelf.name
+            if (this.items.value.isEmpty()) remove(key) else change(key) { it.copy(progress = this.items.value.size) }
+        }
+    }
+
+    private fun fillShelf() {
+        (shelf.thumbs as MutableStateFlow).value = mapOf("a" to DemoArt.cover(0xFFFFB25E.toInt(), 0xFFE0507A.toInt()), "b" to DemoArt.cover(0xFF4FC3F7.toInt(), 0xFF3949AB.toInt()))
+        (shelf.items as MutableStateFlow).value = listOf(
+            ShelfItem("a", ShelfKind.Picture, "sunset.jpg", "image/jpeg", file = "a"),
+            ShelfItem("b", ShelfKind.Video, "sea.mp4", "video/mp4", file = "b", lengthMs = 42_000L),
+            say("Hẹn 7 giờ tối ở quán cũ nhé", "See you at 7 at the usual place").let { ShelfItem("c", ShelfKind.Text, it, "text/plain", it) },
+            ShelfItem("d", ShelfKind.File, say("Bao gia.pdf", "Offer.pdf"), "application/pdf", file = "d")
+        )
     }
 
     // ---- the lock screen and the camera
@@ -385,6 +421,7 @@ internal class DemoDeck(context: Context, repository: INotificationRepository, p
                 category = VolumeStates.encodeCategory(VolumeStream.Music, VolumeDirection.Up, previousPercent = 53, muted = false), progress = 10, progressMax = 15
             )
             DemoKind.Buds -> card(key, IslandMode.Bluetooth, say("Tai nghe", "Earbuds"), say("Đã kết nối • 82%", "Connected • 82%")).copy(progress = 82, progressMax = 100)
+            DemoKind.Shelf -> ShelfCard.of(4, 0).copy(key = key).also { fillShelf() }
             DemoKind.Torch -> card(key, IslandMode.Flashlight, say("Đèn pin", "Flashlight"), say("Đang bật", "On")).copy(actionIntents = buttons(say("Tắt", "Turn off")))
             DemoKind.Message, DemoKind.Apps -> message(0)
         }

@@ -26,6 +26,8 @@ cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 15 đ
   tiếp ở mỗi phía. Vuốt quá cái cuối cùng thì đảo chui hẳn ra sau camera, không để lại gì nên không ám màn
 - Khi mở, các việc khác xếp bên dưới thẻ đầu, vừa màn hình bao nhiêu hiện bấy nhiêu; dòng cuối cho biết còn mấy cái nữa và
   chạm vào là xem tiếp
+- Khay tạm trên đảo: kéo ảnh, sticker, video, văn bản, liên kết hay tệp từ app nào cho kéo rồi thả lên đảo, tối đa 5 mục cùng
+  lúc. Chạm để chép, giữ để kéo ra app khác. App nào không cho kéo thì bấm chia sẻ rồi chọn *Khay trên đảo*
 - Tin nhắn mới tự mở thành thẻ (tắt được). Cùng một app nhắn liên tiếp thì từ tin thứ hai thẻ gọn hơn; khi bật Không làm phiền
   thì tin chỉ hiện nhỏ, hoặc tắt hẳn đảo
 - Ẩn icon thông báo, giờ hoặc pin trên thanh trạng thái khi đảo chạm tới, và chặn thông báo nổi của máy

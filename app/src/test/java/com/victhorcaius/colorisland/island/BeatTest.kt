@@ -8,69 +8,88 @@
  */
 package com.victhorcaius.colorisland.island
 
-import android.app.Application
-import android.os.Looper
-import android.os.SystemClock
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.compose.runtime.LaunchedEffect
-import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
 class BeatTest {
-    /** The times, ms, at which something that keeps [rates] is drawn within a second on a screen with a frame every [frameNs]. */
-    private fun drawn(frameNs: Long, vararg rates: Int): List<List<Double>> {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(java.time.Duration.ofNanos(frameNs))
-        val times = rates.map { ArrayList<Double>() }
-        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        activity.setContent {
-            rates.forEachIndexed { i, rate ->
-                LaunchedEffect(rate) {
-                    // Waits by the clock of the test and not by the real one
-                    withContext(Dispatchers.Main) {
-                        var last = SystemClock.uptimeMillis() * 1_000_000L
-                        while (true) last = onBeat(rate, last) { times[i] += it / 1e6 }
-                    }
-                }
+    private val ms = 1_000_000L
+
+    /** A screen with a frame every [every] ns, the first one [phase] after the clock's zero. */
+    private inner class Screen(val every: Long, val phase: Long) {
+        var now = 50 * ms
+        private var from: Long? = null
+        var frames = 0
+        val beats = Beats({ now }) { from = it }
+
+        fun pass(time: Long) {
+            val end = now + time
+            while (true) {
+                // A wait ends up to a millisecond late, and the frame after it is the next one on the grid
+                val asked = from?.let { maxOf(it, now) + 700_000L } ?: break
+                val at = (asked - phase + every - 1) / every * every + phase
+                if (at > end) break
+                now = at + 200_000L
+                from = null
+                frames++
+                beats.frame(at)
             }
+            now = end
         }
-        val from = SystemClock.uptimeMillis().toDouble()
-        repeat(1_200) { shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.MILLISECONDS) }
-        activity.finish()
-        return times.map { all -> all.filter { it >= from + 100 && it < from + 1_100 } }
+
+        fun drawn(vararg rates: Int): List<List<Long>> {
+            val times = rates.map { ArrayList<Long>() }
+            val all = rates.mapIndexed { i, rate -> beats.follow { times[i] += it; rate }.also { pass(11 * ms) } }
+            frames = 0
+            val start = now
+            pass(1_000 * ms)
+            all.forEach(beats::leave)
+            return times.map { list -> list.filter { it >= start } }
+        }
     }
 
-    private fun gaps(times: List<Double>) = times.zipWithNext { a, b -> b - a }
+    private fun gaps(times: List<Long>) = times.zipWithNext { a, b -> (b - a) / 1e6 }
 
-    /** One after the other in one test: Compose does not get over a new main thread. */
     @Test
-    fun `drawn evenly, and only as often as it takes`() {
-        val fast = 8_333_333L
-        val slow = drawn(fast, SLOW_BEATS).single()
-        assertTrue("what turns slowly needs 30 frames and not 120, it had ${slow.size}", slow.size in 28..31)
-        assertEquals("${gaps(slow)}", 0, gaps(slow).count { it < 24.0 || it > 42.0 })
+    fun `drawn evenly whatever the screen, and only as often as it takes`() {
+        for (phase in 0L..8L step 2) {
+            val slow = Screen(8_333_333L, phase * ms).drawn(SLOW_BEATS).single()
+            assertTrue("30 frames and not 120, it had ${slow.size}", slow.size in 29..31)
+            assertTrue("${gaps(slow)}", gaps(slow).all { it in 33.2..33.5 })
+            assertTrue("two frames each time", gaps(Screen(8_333_333L, phase * ms).drawn(BEATS).single()).all { it in 16.6..16.8 })
+            val sixty = Screen(16_666_667L, phase * ms).drawn(BEATS).single()
+            assertTrue("a slow screen shows them in each of its frames: ${gaps(sixty)}", gaps(sixty).all { it in 16.6..16.8 })
+            val ninety = gaps(Screen(11_111_111L, phase * ms).drawn(SLOW_BEATS).single())
+            assertTrue("$ninety", ninety.all { it in 33.2..33.5 })
+        }
+    }
 
-        val words = gaps(drawn(fast, BEATS).single())
-        assertTrue("${words.size}", words.size in 56..61)
-        assertTrue("two frames each time: $words", words.count { it < 15.9 || it > 17.4 } <= 2)
+    @Test
+    fun `what runs side by side is drawn in the same frames`() {
+        for (rates in listOf(intArrayOf(SLOW_BEATS, BEATS), intArrayOf(BEATS, SLOW_BEATS), intArrayOf(SLOW_BEATS, SLOW_BEATS), intArrayOf(5, SLOW_BEATS, BEATS))) {
+            val screen = Screen(8_333_333L, 3 * ms)
+            val times = screen.drawn(*rates)
+            assertTrue("${rates.toList()} took ${screen.frames} frames", screen.frames <= rates.max() + 1)
+            assertTrue(times.all { it.isNotEmpty() })
+        }
+    }
 
-        val (spin, sung) = drawn(fast, SLOW_BEATS, BEATS)
-        assertTrue("both together need no more frames than one: $spin", spin.isNotEmpty() && spin.count { it !in sung } <= 1)
-
-        val all = drawn(16_666_667L, BEATS).single()
-        assertTrue("a slow screen shows them in each of its frames, it had ${all.size}", all.size in 56..61)
+    @Test
+    fun `the song sets the pace, and nobody is woken for somebody who has left`() {
+        val screen = Screen(8_333_333L, 0L)
+        var rate = 10
+        var sung = 0
+        val song = screen.beats.follow { sung++; rate }
+        screen.pass(1_000 * ms)
+        assertTrue("nobody sings: $sung", sung in 9..12)
+        rate = BEATS
+        screen.pass(200 * ms)
+        sung = 0
+        screen.pass(1_000 * ms)
+        assertTrue("$sung", sung in 59..61)
+        screen.beats.leave(song)
+        screen.frames = 0
+        screen.pass(1_000 * ms)
+        assertEquals(0, screen.frames)
     }
 }

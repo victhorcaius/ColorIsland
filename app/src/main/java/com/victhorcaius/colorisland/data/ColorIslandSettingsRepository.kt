@@ -78,6 +78,7 @@ internal object Keys {
     val KeepAlive = booleanPreferencesKey("keep_alive")
     /** Not the name of the root edition: here a package of the phone is switched off, so the user has to want it. */
     val StockOff = booleanPreferencesKey("stock_package_off")
+    val Shelf = booleanPreferencesKey("shelf")
     val Theme = stringPreferencesKey("theme_mode")
     val RecordLogs = booleanPreferencesKey("record_logs")
 }
@@ -117,6 +118,7 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         blockSystemPopups = p[Keys.BlockPopups] ?: d.blockSystemPopups,
         keepAlive = p[Keys.KeepAlive] ?: d.keepAlive,
         stockIslandOff = p[Keys.StockOff] ?: d.stockIslandOff,
+        shelf = p[Keys.Shelf] ?: d.shelf,
         themeMode = p[Keys.Theme] ?: d.themeMode,
         recordLogs = p[Keys.RecordLogs] ?: d.recordLogs
     )
@@ -156,6 +158,7 @@ internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
     p[Keys.BlockPopups] = s.blockSystemPopups
     p[Keys.KeepAlive] = s.keepAlive
     p[Keys.StockOff] = s.stockIslandOff
+    p[Keys.Shelf] = s.shelf
     p[Keys.Theme] = s.themeMode
     p[Keys.RecordLogs] = s.recordLogs
 }

@@ -23,17 +23,13 @@ import com.victhorcaius.colorisland.model.SystemWindowBounds
  * Is the app in front fullscreen (no status bar)? Answered from the accessibility service's window list, a fullscreen
  * app leaves no status bar window at the top (FullscreenRules has the rule and its timings).
  *
- * Polls while [wanted] is true, plus a [refresh] whenever the window list changes. Not [eligible] (a layout the hide
- * does not cover, a locked or dark screen) means it asks the list nothing and reports "not fullscreen". A reading
- * that fails reports nothing new, the island stays as it is
+ * Looks only while [watch] says so: often for a moment after the window list changed ([refresh]), else hardly ever. Not
+ * watching means it asks nobody and reports "not fullscreen". A reading that fails reports nothing new, the island stays
+ * as it is
  */
 class FullscreenDetector(
     private val service: AccessibilityService,
     private val windowManager: WindowManager,
-    /** The hide is on in the settings. */
-    private val wanted: () -> Boolean,
-    /** The layout, lock and screen state allow the hide right now. */
-    private val eligible: () -> Boolean,
     private val onChange: (Boolean) -> Unit
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -49,23 +45,24 @@ class FullscreenDetector(
             if (!running) return
             look()
             val lively = SystemClock.elapsedRealtime() < livelyUntil
-            handler.postDelayed(this, if (!wanted() || !eligible()) IDLE_POLL_MS else if (lively) FullscreenRules.POLL_MS else CALM_POLL_MS)
+            handler.postDelayed(this, if (lively) FullscreenRules.POLL_MS else CALM_POLL_MS)
         }
     }
 
-    fun start() {
-        if (running) return
-        running = true
-        handler.post(tick)
+    /** [on]: nobody else tells, and the hide is wanted for the layout, the lock and the screen as they are now. */
+    fun watch(on: Boolean) {
+        if (running == on) return
+        running = on
+        handler.removeCallbacks(tick)
+        handler.removeCallbacks(exitCheck)
+        if (on) return tick.run()
+        tracker.reset()
+        report(false)
     }
 
     fun stop() {
-        running = false
+        watch(false)
         side.stop()
-        handler.removeCallbacks(tick)
-        handler.removeCallbacks(exitCheck)
-        tracker.reset()
-        report(false)
     }
 
     /** A turn of the screen: the window list is not read for a moment, the bar is gone from it while it settles. */
@@ -75,20 +72,17 @@ class FullscreenDetector(
 
     /** Reads once now, also called when the window list changed so the answer does not wait for the next poll. */
     fun refresh() {
+        if (!running) return
         // Android tells of nearly every change by itself. Only after one it is worth looking often, for the bar follows later
         livelyUntil = SystemClock.elapsedRealtime() + LIVELY_MS
-        look()
+        handler.removeCallbacks(tick)
+        tick.run()
     }
 
     private var livelyUntil = 0L
 
     private fun look() {
         if (!running) return
-        if (!wanted() || !eligible()) {
-            tracker.reset()
-            report(false)
-            return
-        }
         side.ask {
             val seen = readStatusBar()
             handler.post { take(seen) }
@@ -96,7 +90,7 @@ class FullscreenDetector(
     }
 
     private fun take(seen: Seen?) {
-        if (!running || !wanted() || !eligible()) return
+        if (!running) return
         val now = SystemClock.elapsedRealtime()
         report(tracker.update(seen?.present, now, seen?.appKey, seen?.panelPresent == true))
         // the exit wait ends at a known moment: check then, not at the next poll
@@ -137,8 +131,7 @@ class FullscreenDetector(
 
     private companion object {
         const val TAG = "FullscreenDetector"
-        const val IDLE_POLL_MS = 4_000L
-        const val CALM_POLL_MS = 2_000L
+        const val CALM_POLL_MS = 5_000L
         const val LIVELY_MS = 4_000L
     }
 }

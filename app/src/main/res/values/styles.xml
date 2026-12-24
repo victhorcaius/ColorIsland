@@ -13,4 +13,12 @@
         <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/app_window</item>
         <item name="android:colorAccent">#0B74E5</item>
     </style>
+    <!-- Takes what is shared and is gone again. -->
+    <style name="Theme.ColorIsland.Unseen">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

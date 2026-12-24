@@ -9,6 +9,7 @@ package com.victhorcaius.colorisland.util
 
 import android.content.Context
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.AudioRecordingConfiguration
 import android.media.MediaRecorder
 import android.os.Build
@@ -29,6 +30,7 @@ class VoipCallMonitor(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var modeListener: Any? = null
     private var recordingCallback: AudioManager.AudioRecordingCallback? = null
+    private var playbackCallback: AudioManager.AudioPlaybackCallback? = null
     private var pollJob: Job? = null
     private var endJob: Job? = null
     private var lastLoggedMode: Int? = null
@@ -38,26 +40,25 @@ class VoipCallMonitor(
             AppLogRecorder.w(TAG, "No AudioManager: VoIP detection by audio mode is unavailable")
             return
         }
-        AppLogRecorder.i(TAG, "VoIP monitor started (sdk=${Build.VERSION.SDK_INT}, ${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "mode listener" else "polling"})")
-        if (modeListener != null || pollJob != null) return
+        AppLogRecorder.i(TAG, "VoIP monitor started (sdk=${Build.VERSION.SDK_INT}, ${if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "mode listener" else "sounds"})")
+        if (modeListener != null || playbackCallback != null) return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val listener = AudioManager.OnModeChangedListener { mode -> handleMode(mode) }
-            modeListener = listener
-            runCatchingLogged(TAG, "addOnModeChangedListener failed") {
-                am.addOnModeChangedListener(ContextCompat.getMainExecutor(context), listener)
+            modeListener = runCatchingLogged(TAG, "addOnModeChangedListener failed") {
+                Android12.watchMode(am, ContextCompat.getMainExecutor(context), ::handleMode)
             }
         } else {
-            pollJob = scope.launch {
-                while (true) {
-                    handleMode(am.mode)
-                    delay(POLL_MS)
-                }
+            // Android 11 does not tell of the mode, but of every sound that begins or ends, and a call makes one
+            val sounds = object : AudioManager.AudioPlaybackCallback() {
+                override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) = lookForAWhile()
             }
+            playbackCallback = sounds
+            runCatchingLogged(TAG, "registerAudioPlaybackCallback failed") { am.registerAudioPlaybackCallback(sounds, Handler(Looper.getMainLooper())) }
         }
 
         val callback = object : AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>?) {
+                if (playbackCallback != null) lookForAWhile()
                 val capture = configs.orEmpty().any {
                     it.clientAudioSource == MediaRecorder.AudioSource.VOICE_COMMUNICATION
                 }
@@ -89,16 +90,31 @@ class VoipCallMonitor(
         pollJob?.cancel()
         pollJob = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            (modeListener as? AudioManager.OnModeChangedListener)?.let { l ->
-                runCatchingLogged(TAG, "removeOnModeChangedListener failed") { am?.removeOnModeChangedListener(l) }
-            }
+            modeListener?.let { l -> runCatchingLogged(TAG, "removeOnModeChangedListener failed") { am?.let { Android12.forgetMode(it, l) } } }
         }
         modeListener = null
+        playbackCallback?.let { cb ->
+            runCatchingLogged(TAG, "unregisterAudioPlaybackCallback failed") { am?.unregisterAudioPlaybackCallback(cb) }
+        }
+        playbackCallback = null
         recordingCallback?.let { cb ->
             runCatchingLogged(TAG, "unregisterAudioRecordingCallback failed") { am?.unregisterAudioRecordingCallback(cb) }
         }
         recordingCallback = null
         VoipCallSignal.setActive(false)
+    }
+
+    /** The mode may follow the sound a little later, and while there is a call somebody has to notice its end. */
+    private fun lookForAWhile() {
+        val am = audioManager ?: return
+        pollJob?.cancel()
+        pollJob = scope.launch {
+            var looks = 0
+            while (looks++ < LOOKS || VoipCallSignal.active) {
+                handleMode(am.mode)
+                delay(POLL_MS)
+            }
+        }
     }
 
     private fun handleMode(mode: Int) {
@@ -137,6 +153,7 @@ class VoipCallMonitor(
     private companion object {
         const val TAG = "VoipCallMonitor"
         const val POLL_MS = 1500L
+        const val LOOKS = 4
         const val END_DEBOUNCE_MS = 1500L
     }
 }

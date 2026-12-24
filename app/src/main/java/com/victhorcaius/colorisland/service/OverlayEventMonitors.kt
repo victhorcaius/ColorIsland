@@ -26,6 +26,7 @@ internal class OverlayEventMonitors(
     private val repository: INotificationRepository,
     private val settings: () -> ColorIslandSettings,
     private val shadeOpen: StateFlow<Boolean>,
+    private val awake: StateFlow<Boolean>,
     private val isVolumeCardExpanded: () -> Boolean = { false }
 ) {
     private var connectivity: ConnectivityEventMonitor? = null
@@ -48,7 +49,8 @@ internal class OverlayEventMonitors(
             context = context,
             scope = scope,
             repository = repository,
-            settingsProvider = settings
+            settingsProvider = settings,
+            awake = awake
         ).also { it.start() }
 
         wiredDevice = WiredDeviceEventMonitor(
@@ -79,6 +81,7 @@ internal class OverlayEventMonitors(
             context = context,
             scope = scope,
             repository = repository,
+            awake = awake,
             enabled = {
                 val s = settings()
                 s.enabled &&

@@ -161,6 +161,9 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     private var typing = false
     private var unlock: UnlockScan.State? = null
 
+    /** The card that is open for something that is being dragged across the screen. */
+    private var offered: String? = null
+
     private var hideJob: Job? = null
     private var closeJob: Job? = null
 
@@ -245,6 +248,28 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
             publish()
             restartTimers()
         }
+    }
+
+    /**
+     * Something is being dragged: the card [key] is open for it as long as that goes on, whatever else there is and also where
+     * the island would otherwise be out of the way. Null when it has ended; what was let go on it is then shown for a moment
+     * if it was [taken].
+     */
+    fun offer(key: String?, taken: Boolean = false) {
+        val before = offered
+        if (before == key) return
+        offered = key
+        if (key == null && taken && !covered) cards.firstOrNull { it.key == before }?.let { card ->
+            away.remove(card.key)
+            if (!open) back = main
+            open = true
+            openedByUser = false
+            brief = false
+            focus = card.key
+            turn = 0
+        }
+        publish()
+        restartTimers()
     }
 
     fun unlock(state: UnlockScan.State) {
@@ -549,10 +574,12 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
 
     private fun publish() {
         val now = current()
+        val guest = offered?.let { key -> cards.firstOrNull { it.key == key } }
         // A card that has opened by itself is a guest and changes nothing
         if (now == null) shut() else if (!open || openedByUser) settle(now)
         val seen = when {
             unlock != null -> Scene(Stage.Unlock, unlock = unlock)
+            guest != null -> Scene(Stage.Card, guest, others = if (covered) emptyList() else groups().map { it.first() }.filter { it.group != guest.group }.sortedBy { it.group != main })
             covered || aside -> Scene(Stage.Hidden)
             now != null -> Scene(
                 if (open) Stage.Card else Stage.Capsule, now, others = othersThan(now),
@@ -592,12 +619,13 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     private fun restartTimers() {
         hideJob?.cancel()
         closeJob?.cancel()
-        if (held || typing || covered || aside || unlock != null) return
+        if (held || typing || covered || aside || unlock != null || offered != null) return
         val card = current() ?: return
         if (open) {
             val wait = when {
                 card.mustStay() -> return
                 brief -> BRIEF_MS
+                card.mode == IslandMode.Shelf && !openedByUser -> TAKEN_MS
                 !openedByUser -> OPEN_MS
                 rules.autoHide -> READ_MS
                 else -> return
@@ -624,6 +652,9 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
         /** A card that opened by itself closes again after this. */
         const val OPEN_MS = 5_000L
         const val BRIEF_MS = 3_500L
+
+        /** Long enough to see that it is there now. */
+        const val TAKEN_MS = 2_600L
 
         /** A message that follows the one before from the same app within this time is one more of a row. */
         const val AGAIN_MS = 60_000L

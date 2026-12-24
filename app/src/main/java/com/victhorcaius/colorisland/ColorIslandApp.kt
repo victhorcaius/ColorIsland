@@ -13,6 +13,7 @@ import android.os.Build
 import com.victhorcaius.colorisland.adb.ShellLink
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.OverlayCare
+import com.victhorcaius.colorisland.shelf.Shelf
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.BarLink
@@ -46,6 +47,7 @@ class ColorIslandApp : Application() {
         LyricOffsets.start(this)
         installCrashLogger()
         bypassHiddenApis()
+        Shelf.start(this)
         ShellLink.start(this)
         BarLink.start(this, settingsRepository, appScope)
         StockIsland.start(this, settingsRepository, appScope)

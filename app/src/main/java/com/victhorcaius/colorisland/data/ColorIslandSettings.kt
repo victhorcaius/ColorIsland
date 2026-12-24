@@ -51,6 +51,9 @@ data class ColorIslandSettings(
     /** Who has the middle before others, the first one first. The rest stands in the bubbles. */
     val middle: List<MiddleKind> = MiddleKind.DEFAULT,
 
+    /** What is dragged onto the island stays there, see [com.victhorcaius.colorisland.shelf.Shelf]. */
+    val shelf: Boolean = true,
+
     /** Covers turn while the music plays. */
     val spinCover: Boolean = true,
 

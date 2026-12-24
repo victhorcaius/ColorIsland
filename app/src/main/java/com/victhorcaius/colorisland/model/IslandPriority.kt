@@ -25,6 +25,7 @@ object IslandPriority {
         IslandMode.Bluetooth,
         IslandMode.CallEnded,
         IslandMode.Volume,
+        IslandMode.Shelf,
         IslandMode.Empty -> 50
     }
 

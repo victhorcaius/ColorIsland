@@ -244,6 +244,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         if (transferExpiryJob?.isActive == true) return
         transferExpiryJob = serviceScope.launch {
             while (true) {
+                notificationRepository.notifications.first { all -> all.any { it.mode == IslandMode.DownloadUpload } }
                 delay(30_000L)
                 val keys = TransferExpiry.keysToExpire(
                     notificationRepository.notifications.value, System.currentTimeMillis(), TRANSFER_EXPIRY_MINUTES

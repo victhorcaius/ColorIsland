@@ -756,4 +756,58 @@ class IslandBrainTest {
         b.hide()
         assertEquals(Stage.Dot, b.stage)
     }
+
+    private fun shelf(news: Int, count: Int = news) = card("shelf", IslandMode.Shelf).copy(category = "shelf $news", progress = count)
+
+    @Test
+    fun `while something is dragged the shelf is open for it, and then all is as before`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song, card("chat")))
+        b.tap()
+        assertEquals("song", b.key)
+        b.offer("shelf")
+        b.show(listOf(song, card("chat"), shelf(0)))
+        assertEquals(Stage.Card to "shelf", b.stage to b.key)
+        assertEquals("the others stay at the lens", "song", b.scene.value.others.first().key)
+        pass(3_600_000L)
+        assertEquals("for as long as it takes", "shelf", b.key)
+        b.offer(null)
+        b.show(listOf(song, card("chat")))
+        assertEquals("the card the user had open", Stage.Card to "song", b.stage to b.key)
+    }
+
+    @Test
+    fun `what was let go there is shown for a moment and does not take the middle from the music`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song))
+        b.offer("shelf")
+        b.show(listOf(song, shelf(0)))
+        b.offer(null, taken = true)
+        b.show(listOf(song, shelf(1)))
+        assertEquals(Stage.Card to "shelf", b.stage to b.key)
+        pass(IslandBrain.TAKEN_MS + 1)
+        assertEquals(Stage.Capsule to "song", b.stage to b.key)
+        assertEquals("it waits in a bubble", "shelf", b.scene.value.rightBubble?.key)
+    }
+
+    @Test
+    fun `the shelf comes out for a drag even where the island is out of the way`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(song))
+        b.cover(true)
+        b.offer("shelf")
+        b.show(listOf(song, shelf(0)))
+        assertEquals(Stage.Card to "shelf", b.stage to b.key)
+        b.offer(null, taken = true)
+        assertEquals("and is gone again with it", Stage.Hidden, b.stage)
+        b.cover(false)
+        assertEquals(Stage.Capsule, b.stage)
+    }
+
+    @Test
+    fun `put away, the shelf comes back with whatever is added`() = brain(BrainRules(autoHide = false)) { b ->
+        b.show(listOf(shelf(1)))
+        b.hide()
+        b.show(listOf(shelf(1, count = 0)))
+        assertEquals("not when something was taken off", Stage.Hidden, b.stage)
+        b.show(listOf(shelf(2)))
+        assertEquals(Stage.Capsule to "shelf", b.stage to b.key)
+    }
 }

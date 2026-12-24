@@ -148,6 +148,35 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Takes the pairing code of wireless debugging in a notification while the system settings are open" />
         </service>
+
+        <!-- What other apps share goes onto the shelf. -->
+        <activity
+            android:name=".shelf.ShelfActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/shelf_share"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.ColorIsland.Unseen">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Lets the app something is dragged into read the shelf's copy of it. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shelf"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shelf_paths" />
+        </provider>
+
         <service
             android:name=".service.ColorIslandOverlayService"
             android:exported="true"

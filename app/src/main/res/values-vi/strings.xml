@@ -232,6 +232,11 @@
     <string name="effects">Hiệu ứng đẹp</string>
     <string name="effects_note">Kính mờ, phát sáng và làm nhoè khi chuyển động.</string>
     <string name="effects_off_note">Nền đen tuyền, đồ họa đơn giản, nhẹ hơn cho máy yếu.</string>
+    <string name="shelf_title">Khay tạm</string>
+    <string name="shelf_switch">Kéo thả vào đảo</string>
+    <string name="shelf_note">Kéo ảnh, video, chữ, nhãn dán hay file lên đảo để giữ tạm, tối đa 5 mục, rồi kéo ra app khác. App không cho kéo thì dùng nút Chia sẻ của app đó.</string>
+    <string name="shelf_share">Khay trên đảo</string>
+    <string name="demo_shelf">Khay tạm</string>
     <string name="setup_link">Gỡ lỗi không dây</string>
     <string name="link_on">Đã kết nối.</string>
     <string name="link_on_for_now">Đã kết nối, nhưng sẽ ngắt khi mất Wi-Fi.</string>

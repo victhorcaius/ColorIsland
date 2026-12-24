@@ -17,11 +17,13 @@
         <exclude domain="database" path="color_island_notification_history.db-journal" />
         <exclude domain="database" path="color_island_notification_history.db-wal" />
         <exclude domain="database" path="color_island_notification_history.db-shm" />
+        <exclude domain="file" path="shelf/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="color_island_notification_history.db" />
         <exclude domain="database" path="color_island_notification_history.db-journal" />
         <exclude domain="database" path="color_island_notification_history.db-wal" />
         <exclude domain="database" path="color_island_notification_history.db-shm" />
+        <exclude domain="file" path="shelf/" />
     </device-transfer>
 </data-extraction-rules>

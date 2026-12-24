@@ -9,19 +9,13 @@
 
 package com.victhorcaius.colorisland.island
 
-import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -42,44 +36,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.delay
-
-/** Turns so slow that a dot moves by less than its own size from one of these to the next. */
-internal const val SLOW_BEATS = 30
-internal const val BEATS = 60
-
-/**
- * Calls [step] with the time in the first frame after the next of [rate] beats a second and returns that time; [last] is the
- * one before. In between nobody is woken: a capsule that plays music all day must not have the phone draw every frame there
- * is. All beats start from the same clock, so what runs side by side is drawn in the same frames. And they come evenly, which
- * a mere wait of so many milliseconds does not.
- */
-internal suspend fun onBeat(rate: Int, last: Long, step: (Long) -> Unit): Long {
-    val beat = 1_000_000_000L / rate
-    val due = (last / beat + 1L) * beat
-    // A beat that has been missed is left out
-    val wait = due / 1_000_000L + 1L - SystemClock.uptimeMillis()
-    if (wait > 0L) delay(wait)
-    return withFrameNanos {
-        step(it)
-        it
-    }
-}
-
-/** Seconds, running only while [run], [rate] times a second. */
-@Composable
-internal fun rememberSeconds(run: Boolean, rate: Int = SLOW_BEATS): () -> Float {
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(run, rate) {
-        if (!run) return@LaunchedEffect
-        var last = withFrameNanos { it }
-        while (true) {
-            val before = last
-            last = onBeat(rate, last) { t += ((it - before) / 1e9f).coerceIn(0f, 0.1f) }
-        }
-    }
-    return remember { { t } }
-}
 
 /**
  * A line that fills with light. Its head is white hot and, while [live], pulls a flame of [color] behind it: widest a

@@ -7,38 +7,48 @@
 
 package com.victhorcaius.colorisland.util
 
-import com.victhorcaius.colorisland.model.say
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.data.postSystemEvent
-import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandNotificationAction
+import com.victhorcaius.colorisland.model.say
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.Inet4Address
-import java.net.NetworkInterface
+import kotlinx.coroutines.withTimeoutOrNull
 
 class HotspotStateMonitor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val repository: INotificationRepository,
-    private val settingsProvider: () -> ColorIslandSettings
+    private val settingsProvider: () -> ColorIslandSettings,
+    private val awake: StateFlow<Boolean>
 ) {
     private var receiver: BroadcastReceiver? = null
     private var pollJob: Job? = null
     private var broadcastSeen = false
     private var on = false
+        set(value) {
+            field = value
+            there.value = value
+        }
+    private val there = MutableStateFlow(false)
     private var shown = false
     private var clients: Int? = null
     private var postedAtMs = 0L
@@ -67,7 +77,9 @@ class HotspotStateMonitor(
                 setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() }, startup = true)
             }
             while (true) {
-                delay(POLL_MS)
+                // Android tells when it is switched, so there is next to nothing to look after as long as it is off
+                awake.first { it }
+                if (on) delay(POLL_MS) else if (broadcastSeen) there.first { it } else withTimeoutOrNull(UNTOLD_MS) { there.first { it } }
                 runSuspendCatchingLogged(TAG, "Hotspot poll iteration failed") {
                     if (!broadcastSeen) setOn(withContext(Dispatchers.IO) { tetherInterfaceUp() })
                     reconcile(startup = false)
@@ -170,7 +182,9 @@ class HotspotStateMonitor(
         private const val AP_ENABLED = 13
         private const val AP_FAILED = 14
         private const val POLL_MS = 8_000L
-        private const val TOGGLE_RECHECK_MS = 1_200L
+
+        /** No word of it since the start: most likely it has not been switched since the phone was, but some may not tell. */
+        private const val UNTOLD_MS = 60_000L
         private val TETHER_PREFIXES = listOf("ap", "swlan", "softap", "wlan1", "wlan2", "rndis", "ncm", "bt-pan")
 
         fun isTetherInterface(name: String): Boolean = TETHER_PREFIXES.any { name.startsWith(it) }

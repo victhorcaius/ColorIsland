@@ -112,6 +112,7 @@ private fun rehearsed(): List<IslandNotification> {
         card(IslandMode.Notification),
         card(IslandMode.Timer).copy(timerRemainingSeconds = 300L, timerTotalMs = 600_000L),
         card(IslandMode.IncomingCall).copy(callStatusText = "Aa"),
-        card(IslandMode.DownloadUpload).copy(progress = 40, progressMax = 100)
+        card(IslandMode.DownloadUpload).copy(progress = 40, progressMax = 100),
+        card(IslandMode.Shelf).copy(progress = 1, progressMax = 5)
     ).onEach(Textures::ahead)
 }
