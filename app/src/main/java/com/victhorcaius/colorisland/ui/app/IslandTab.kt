@@ -29,8 +29,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraFront
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Swipe
@@ -57,7 +55,6 @@ import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.model.MiddleKind
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticStrength
-import com.victhorcaius.colorisland.util.UnlockScan
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -114,14 +111,8 @@ internal fun IslandTab(editor: SettingsEditor, deck: DemoDeck, gate: Gate) {
     Group(stringResource(R.string.bar_title)) {
         SwitchRow(
             stringResource(R.string.hide_icons), s.hideIconsBehindIsland, { on -> set { it.copy(hideIconsBehindIsland = on) } },
-            note = stringResource(if (gate.module.icons) R.string.hide_icons_note else R.string.needs_module)
+            note = stringResource(if (gate.linked) R.string.hide_icons_note else R.string.needs_shell)
         )
-        Unfolds(s.hideIconsBehindIsland) {
-            FineSlider(stringResource(R.string.gap_clock), "${s.clockGap}", s.clockGap, ColorIslandSettings.GAP) { v -> set { it.copy(clockGap = v) } }
-            FineSlider(stringResource(R.string.gap_battery), "${s.batteryGap}", s.batteryGap, ColorIslandSettings.GAP) { v -> set { it.copy(batteryGap = v) } }
-            val d = ColorIslandSettings.Default
-            Reset(s.clockGap != d.clockGap || s.batteryGap != d.batteryGap) { set { it.copy(clockGap = d.clockGap, batteryGap = d.batteryGap) } }
-        }
         SwitchRow(
             stringResource(R.string.fullscreen), s.hideInFullscreen, { on -> set { it.copy(hideInFullscreen = on) } },
             note = stringResource(R.string.fullscreen_note)
@@ -209,8 +200,6 @@ internal fun Try(deck: DemoDeck) {
             for (line in DemoKind.entries.chunked((DemoKind.entries.size + 1) / 2)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (kind in line) TryChip(kind.label, kind.icon, deck.has(kind)) { deck.send(kind) }
                 if (DemoKind.entries.last() in line) {
-                    TryChip(R.string.try_face, Icons.Rounded.Face, false) { deck.unlock(UnlockScan.Kind.Face) }
-                    TryChip(R.string.try_finger, Icons.Rounded.Fingerprint, false) { deck.unlock(UnlockScan.Kind.Finger) }
                     TryChip(R.string.demo_camera, Icons.Rounded.CameraFront, deck.camera) { deck.openCamera() }
                 }
             }

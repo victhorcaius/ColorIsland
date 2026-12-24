@@ -10,7 +10,6 @@
 package com.victhorcaius.colorisland.util
 
 import android.os.SystemClock
-import com.victhorcaius.colorisland.xposed.LinkContract
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,18 +80,26 @@ object UnlockScan {
         val open = active && s.verdict == Verdict.None
         val repeated = now - s.matchedAt < SAME_MATCH_MS
         return when (event) {
-            LinkContract.UNLOCK_FACE_START -> if (active || repeated) s else begin(s, Kind.Face, Verdict.None, now)
-            LinkContract.UNLOCK_FACE_MATCH -> when {
+            UNLOCK_FACE_START -> if (active || repeated) s else begin(s, Kind.Face, Verdict.None, now)
+            UNLOCK_FACE_MATCH -> when {
                 repeated -> s
                 open && s.kind == Kind.Face -> s.copy(verdict = Verdict.Match, matchedAt = now)
                 else -> begin(s, Kind.Face, Verdict.Match, now)
             }
-            LinkContract.UNLOCK_FACE_FAIL -> if (open && s.kind == Kind.Face) s.copy(verdict = Verdict.Fail) else s
-            LinkContract.UNLOCK_FACE_STOP -> if (open && s.kind == Kind.Face) s.copy(verdict = Verdict.Gone) else s
-            LinkContract.UNLOCK_FINGER_MATCH -> if (repeated) s else begin(s, Kind.Finger, Verdict.Match, now)
+            UNLOCK_FACE_FAIL -> if (open && s.kind == Kind.Face) s.copy(verdict = Verdict.Fail) else s
+            UNLOCK_FACE_STOP -> if (open && s.kind == Kind.Face) s.copy(verdict = Verdict.Gone) else s
+            UNLOCK_FINGER_MATCH -> if (repeated) s else begin(s, Kind.Finger, Verdict.Match, now)
             // While a face scan runs a badly placed finger is no reason to end it
-            LinkContract.UNLOCK_FINGER_FAIL -> if (active || repeated) s else begin(s, Kind.Finger, Verdict.Fail, now)
+            UNLOCK_FINGER_FAIL -> if (active || repeated) s else begin(s, Kind.Finger, Verdict.Fail, now)
             else -> s
         }
     }
+
+    // What the module of the root edition tells. Nobody tells it here, so nothing of this ever plays
+    internal const val UNLOCK_FACE_START = 1
+    internal const val UNLOCK_FACE_MATCH = 2
+    internal const val UNLOCK_FACE_FAIL = 3
+    internal const val UNLOCK_FACE_STOP = 4
+    internal const val UNLOCK_FINGER_MATCH = 5
+    internal const val UNLOCK_FINGER_FAIL = 6
 }

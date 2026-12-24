@@ -129,6 +129,7 @@ import com.victhorcaius.colorisland.island.touchArea
 import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.util.AnimationSpeed
+import com.victhorcaius.colorisland.util.BarLink
 import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.HapticStrength
 import com.victhorcaius.colorisland.util.IslandHaptics
@@ -306,7 +307,7 @@ internal fun FullDemo(deck: DemoDeck, state: DemoState, editor: SettingsEditor) 
 
 @Composable
 private fun hintFor(state: DemoState, deck: DemoDeck, stage: Stage, waiting: Boolean, s: ColorIslandSettings): String = when {
-    state.adjusting -> stringResource(R.string.demo_hint_adjust, half(s.islandX), half(s.islandY), s.islandWidth, s.islandHeight, s.clockGap, s.batteryGap)
+    state.adjusting -> stringResource(R.string.demo_hint_adjust, half(s.islandX), half(s.islandY), s.islandWidth, s.islandHeight)
     deck.still && s.dnd == DndChoice.Off -> stringResource(R.string.demo_hint_dnd)
     !state.bar && state.side -> stringResource(R.string.demo_hint_bar)
     !state.bar -> stringResource(R.string.demo_hint_film)
@@ -460,7 +461,7 @@ private fun PhoneScreen(
 private const val BAR_MS = 4_500L
 private const val SHADE_DP = 236f
 
-/** Clock and icons where the phone has them. Those the island covers go in the same way as in ColorOS. */
+/** Clock and icons where the phone has them. They go in the same groups as on the real one, see [BarLink]. */
 @Composable
 private fun StatusBar(phone: Phone, side: Boolean, there: Boolean, deck: DemoDeck, covers: Extent?, s: ColorIslandSettings) {
     val context = LocalContext.current
@@ -475,25 +476,13 @@ private fun StatusBar(phone: Phone, side: Boolean, there: Boolean, deck: DemoDec
     }
     val battery = remember { deck.battery() }
     val up by animateFloatAsState(if (there) 0f else 1f, tween(260), label = "bar")
-    val from = covers?.let { it.left - s.clockGap * d }
-    val to = covers?.let { it.right + s.batteryGap * d }
+    val gone = covers?.let { BarLink.flagsFor(s.copy(enabled = true), true, false, it.left / d - 6f, it.right / d + 6f, width / d, icons = 3) } ?: 0
 
-    /** ColorOS draws both ends together a little while something is at the lens; [end] is the side with the battery. */
     @Composable
-    fun Item(start: Float, size: Float, end: Boolean, content: @Composable () -> Unit) {
-        val shrink = if (covers == null || side) 1f else if (end) 0.85f else 0.95f
-        val pivot = if (end) width - 24f * d else 24f * d
-        val a = pivot + (start - pivot) * shrink
-        val b = pivot + (start + size - pivot) * shrink
-        val behind = from != null && to != null && (a > from && a < to || b > from && b < to)
-        val seen by animateFloatAsState(if (behind) 0f else 1f, tween(180), label = "icon")
-        val x by animateFloatAsState(a, tween(200), label = "x")
-        val scale by animateFloatAsState(shrink, tween(200), label = "scale")
+    fun Item(start: Float, size: Float, group: Int = BarLink.NO_SYSTEM_INFO, content: @Composable () -> Unit) {
+        val seen by animateFloatAsState(if (gone and group != 0) 0f else 1f, tween(180), label = "icon")
         Box(
-            Modifier.offset { IntOffset(x.roundToInt(), (middle - 10f * d).roundToInt()) }.height(20.dp).graphicsLayer {
-                transformOrigin = TransformOrigin(0f, 0.5f)
-                scaleX = scale
-                scaleY = scale
+            Modifier.offset { IntOffset(start.roundToInt(), (middle - 10f * d).roundToInt()) }.height(20.dp).graphicsLayer {
                 alpha = seen * (1f - up)
                 translationY = -up * phone.bar
             }.size(with(LocalDensity.current) { size.toDp() }, 20.dp), Alignment.Center
@@ -502,13 +491,13 @@ private fun StatusBar(phone: Phone, side: Boolean, there: Boolean, deck: DemoDec
 
     fun right(edge: Float, size: Float) = width - (edge + size) * d
     val ink = Color.White
-    Item(29.3f * d, 36f * d, false) {
+    Item(29.3f * d, 36f * d, BarLink.NO_CLOCK) {
         Text(time, style = AppType.chip.copy(fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1, softWrap = false)
     }
     listOf(Color(0xFFF1F3F5), Color(0xFFE5484D), Color(0xFF3E8BFF)).forEachIndexed { i, color ->
-        Item((71f + 16f * i) * d, 12f * d, false) { Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.5.dp)).background(color)) }
+        Item((71f + 16f * i) * d, 12f * d, BarLink.NO_ICONS) { Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.5.dp)).background(color)) }
     }
-    Item(right(28.7f, 14.3f), 14.3f * d, true) {
+    Item(right(28.7f, 14.3f), 14.3f * d) {
         Canvas(Modifier.size(14.3.dp)) {
             val line = Stroke(2.6.dp.toPx())
             val inset = Offset(line.width / 2f, line.width / 2f)
@@ -517,7 +506,7 @@ private fun StatusBar(phone: Phone, side: Boolean, there: Boolean, deck: DemoDec
             drawArc(ink, -90f, 3.6f * battery, false, inset, box, style = line)
         }
     }
-    for (edge in listOf(48f, 70f)) Item(right(edge, 14f), 14f * d, true) {
+    for (edge in listOf(48f, 70f)) Item(right(edge, 14f), 14f * d) {
         Canvas(Modifier.size(14.dp, 12.dp)) {
             for (i in 0..3) {
                 val h = size.height * (0.34f + 0.22f * i)
@@ -525,41 +514,31 @@ private fun StatusBar(phone: Phone, side: Boolean, there: Boolean, deck: DemoDec
             }
         }
     }
-    Item(right(92f, 17f), 17f * d, true) { Icon(Icons.Rounded.Wifi, null, Modifier.size(17.dp), ink) }
-    Item(right(113.8f, 12f), 12f * d, true) { Icon(Icons.Rounded.Bluetooth, null, Modifier.size(14.dp), ink) }
-    Item(right(131f, 13.3f), 13.3f * d, true) {
+    Item(right(92f, 17f), 17f * d) { Icon(Icons.Rounded.Wifi, null, Modifier.size(17.dp), ink) }
+    Item(right(113.8f, 12f), 12f * d) { Icon(Icons.Rounded.Bluetooth, null, Modifier.size(14.dp), ink) }
+    Item(right(131f, 13.3f), 13.3f * d) {
         Icon(if (deck.still) Icons.Rounded.Bedtime else Icons.Rounded.Vibration, null, Modifier.size(15.dp), ink)
     }
 }
 
-private enum class Grip { Move, Clock, Battery, Size }
+private enum class Grip { Move, Size }
 
-/** Dragging: the island itself, its size, and how far the icons beside it go. */
+/** Dragging: the island itself and its size. */
 @Composable
 private fun Adjuster(covers: Extent?, frame: IslandFrame, phone: Phone, editor: SettingsEditor) {
     val e = covers ?: return
     val d = phone.density
     val s = editor.now
-    val left = e.left - s.clockGap * d
-    val right = e.right + s.batteryGap * d
-    val low = phone.bar + 15f * d
     val knob = Offset(frame.centreX, e.bottom + 30f * d)
     var held by remember { mutableStateOf<Grip?>(null) }
-    val places by rememberUpdatedState(Triple(Offset(left, low), Offset(right, low), knob))
+    val place by rememberUpdatedState(knob)
     val accent = LocalAppColors.current.accent
     Canvas(
         Modifier.fillMaxSize().pointerInput(editor) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 down.consume()
-                val near = 24f * d
-                val at = down.position
-                val grip = when {
-                    (at - places.third).getDistance() < near -> Grip.Size
-                    abs(at.x - places.first.x) < near && at.y < places.first.y + near -> Grip.Clock
-                    abs(at.x - places.second.x) < near && at.y < places.second.y + near -> Grip.Battery
-                    else -> Grip.Move
-                }
+                val grip = if ((down.position - place).getDistance() < 24f * d) Grip.Size else Grip.Move
                 held = grip
                 val start = editor.now
                 var way = Offset.Zero
@@ -572,14 +551,7 @@ private fun Adjuster(covers: Extent?, frame: IslandFrame, phone: Phone, editor: 
             }
         }
     ) {
-        drawRect(accent.copy(alpha = 0.30f), Offset(left, 0f), Size(right - left, phone.bar))
         val dashes = PathEffect.dashPathEffect(floatArrayOf(4f * d, 3f * d))
-        for ((x, grip) in listOf(left to Grip.Clock, right to Grip.Battery)) {
-            drawLine(Color.White, Offset(x, 0f), Offset(x, low), 1.2f * d, pathEffect = dashes)
-            val r = if (held == grip) 9f * d else 7f * d
-            drawCircle(Color.White, r, Offset(x, low))
-            drawCircle(accent, r * 0.45f, Offset(x, low))
-        }
         val box = 3.5f * d
         drawRoundRect(
             Color.White.copy(alpha = if (held == Grip.Move) 1f else 0.7f), Offset(e.left - box, e.top - box),
@@ -611,8 +583,6 @@ private fun ColorIslandSettings.pulled(grip: Grip, start: ColorIslandSettings, w
             islandWidth = (start.islandWidth + 2f * way.x).roundToInt().coerceIn(ColorIslandSettings.WIDTH),
             islandHeight = (start.islandHeight + way.y / 2f).roundToInt().coerceIn(ColorIslandSettings.HEIGHT)
         )
-        Grip.Clock -> copy(clockGap = (start.clockGap - way.x).roundToInt().coerceIn(ColorIslandSettings.GAP))
-        Grip.Battery -> copy(batteryGap = (start.batteryGap + way.x).roundToInt().coerceIn(ColorIslandSettings.GAP))
     }
 }
 

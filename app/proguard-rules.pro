@@ -9,6 +9,5 @@
     public void setPendingIntentBackgroundActivityStartMode(int);
 }
 
-# LSPosed loads the module by name (assets/xposed_init) and calls it through the Xposed API
--keep class com.victhorcaius.colorisland.xposed.** { *; }
--dontwarn de.robv.android.xposed.**
+# Started by name from the debugging shell (helper/HelperClient.kt)
+-keep class com.victhorcaius.colorisland.helper.HelperMain { public static void main(java.lang.String[]); }

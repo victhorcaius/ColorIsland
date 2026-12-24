@@ -9,6 +9,7 @@
 
 package com.victhorcaius.colorisland.ui.app
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
@@ -23,16 +24,16 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -52,25 +53,23 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.victhorcaius.colorisland.BuildConfig
 import com.victhorcaius.colorisland.R
-import com.victhorcaius.colorisland.data.ColorIslandSettings
+import com.victhorcaius.colorisland.adb.ShellLink
 import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.service.OverlayCare
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppUpdates
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.NeighbourApps
-import com.victhorcaius.colorisland.util.RestartHint
 import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Third tab: how the island sits in ColorOS, and what the app is. */
+/** Third tab: what the island needs of the phone, and what the app is. */
 @Composable
 internal fun SystemTab(
     editor: SettingsEditor,
     gate: Gate,
-    onSetup: () -> Unit,
-    onRestart: () -> Unit
+    onSetup: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,37 +79,28 @@ internal fun SystemTab(
     var copied by remember { mutableStateOf(false) }
     val settings = editor.now
 
-    /** For what the module does inside ColorOS: works at once, but a restart makes sure of it. */
-    fun setInSystem(how: (ColorIslandSettings) -> ColorIslandSettings) {
-        editor.atOnce(how)
-        RestartHint.mark(context)
-    }
-
     Group(stringResource(R.string.state_title)) {
-        val moduleOn = gate.module.connected && gate.module.server
+        var kept by remember { mutableStateOf(ShellLink.kept(context)) }
         State(
-            Icons.Rounded.Key, R.string.setup_root,
-            stringResource(if (gate.powers) R.string.state_root_on else R.string.state_root_looking), gate.powers
+            Icons.Rounded.Key, R.string.setup_link,
+            stringResource(if (gate.linked && !ShellLink.usbDebuggingOn(context)) R.string.link_on_for_now else linkNote(gate.link)), gate.linked
         )
-        State(
-            Icons.Rounded.Extension, R.string.setup_module,
-            stringResource(
-                when {
-                    gate.module.outdated -> R.string.state_module_old
-                    moduleOn -> R.string.module_on
-                    gate.module.connected || gate.module.server -> R.string.module_half
-                    else -> R.string.state_module_off
-                }
-            ),
-            moduleOn && !gate.module.outdated
-        )
-        State(Icons.Rounded.VerifiedUser, R.string.setup_grants, stringResource(R.string.grants_done), gate.missing.isEmpty())
+        if (gate.linked && !kept) {
+            LinkRow(stringResource(R.string.setup_keep), Icons.Rounded.Lock, stringResource(R.string.keep_note)) {
+                scope.launch { kept = ShellLink.keep(context) }
+            }
+        }
+        if (gate.link.state == ShellLink.State.Off) {
+            LinkRow(stringResource(R.string.link_connect), Icons.Rounded.Refresh) {
+                if (gate.link.problem == ShellLink.Problem.NotPaired) onSetup() else scope.launch { ShellLink.connect(context, asked = true) }
+            }
+        }
+        State(Icons.Rounded.VerifiedUser, R.string.setup_grants, stringResource(if (gate.missing.isEmpty()) R.string.grants_done else R.string.grants_some_missing), gate.missing.isEmpty())
         State(
             Icons.Rounded.NotificationsActive, R.string.state_listener,
             stringResource(
                 when (path) {
                     ListenerCare.Path.Direct -> R.string.state_listener_direct
-                    ListenerCare.Path.Relay -> R.string.state_listener_relay
                     ListenerCare.Path.None -> R.string.state_listener_none
                 }
             ),
@@ -133,21 +123,6 @@ internal fun SystemTab(
             TestMessage.send(context)
         }
         LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onClick = onSetup)
-    }
-
-    Group(stringResource(R.string.coloros_title)) {
-        val needs = stringResource(R.string.needs_module)
-        SwitchRow(
-            stringResource(R.string.stock_off), settings.stockIslandOff,
-            { on -> setInSystem { it.copy(stockIslandOff = on) } },
-            note = if (gate.module.stock) stringResource(R.string.stock_off_note) else needs
-        )
-        SwitchRow(
-            stringResource(R.string.keep_alive), settings.keepAlive,
-            { on -> setInSystem { it.copy(keepAlive = on) } },
-            note = if (gate.module.connected) stringResource(R.string.keep_alive_note) else needs
-        )
-        LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onClick = onRestart)
     }
 
     Group(stringResource(R.string.look_title)) {
@@ -174,10 +149,11 @@ internal fun SystemTab(
         }
         LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_note), tint = c.bad) {
             scope.launch {
-                // Off first: ColorOS has its own island and icons back before the app goes
+                // Off first: the phone has its icons and pop-ups back before the app goes
                 editor.atOnce { it.copy(enabled = false) }
                 AppUpdates.cleanUp(context)
                 delay(400L)
+                ShellLink.leave(context)
                 NeighbourApps.askToUninstall(context, context.packageName)
             }
         }
@@ -215,7 +191,7 @@ internal fun LanguageGroup(note: String? = null) {
     val context = LocalContext.current
     Group(stringResource(R.string.language_title), note) {
         ChoiceBar(
-            AppLanguage.ALL, AppLanguage.of(LocalConfiguration.current), { AppLanguage.choose(context, it) },
+            AppLanguage.ALL, AppLanguage.of(LocalConfiguration.current), { (context as? Activity)?.let { a -> AppLanguage.choose(a, it) } },
             Modifier.padding(vertical = 4.dp)
         )
     }

@@ -41,8 +41,8 @@ object AppUpdates {
     /** The file is not what it should be: damaged, or not signed with the key of this app. */
     class NotGenuine : IOException("not a genuine update")
 
-    /** The newest release, null when there is none yet. */
-    suspend fun latest(): Release? = withContext(Dispatchers.IO) { get("$API/releases/latest")?.let(::releaseOf) }
+    /** The newest release of this edition, null when there is none yet. What GitHub calls the latest is the one for root. */
+    suspend fun latest(): Release? = withContext(Dispatchers.IO) { get("$API/releases?per_page=60")?.let(::newestOf) }
 
     /** The commits that led to the newest tag. */
     suspend fun changes(): Changes? = withContext(Dispatchers.IO) {
@@ -58,7 +58,7 @@ object AppUpdates {
     /** Downloads the release and looks whether it is a newer version from the same hand. */
     suspend fun download(context: Context, release: Release, onProgress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val address = release.apk?.takeIf { it.startsWith("$PAGE/releases/download/") } ?: throw NotGenuine()
-        val file = File(File(context.cacheDir, "update").apply { mkdirs() }, "ColorIsland.apk")
+        val file = File(File(context.externalCacheDir ?: context.cacheDir, "update").apply { mkdirs() }, "ColorIsland.apk")
         val conn = open(address)
         try {
             if (conn.responseCode != 200) throw IOException("answer ${conn.responseCode}")
@@ -103,7 +103,7 @@ object AppUpdates {
     suspend fun install(context: Context, file: File): Boolean {
         val start = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.flattenToShortString()
             ?: return false
-        val answer = RootAccess.runShellForOutput(installCommand(file.path, start))
+        val answer = ShellAccess.runShellForOutput(installCommand(file.path, start))
         AppLogRecorder.i(TAG, "install: ${answer.getOrElse { it.toString() }.trim().take(300)}")
         return answer.getOrNull()?.contains("Success") == true
     }
@@ -115,15 +115,15 @@ object AppUpdates {
         return "sh -c '$script'"
     }
 
-    /** What an update may have left where only root can reach. */
+    /** What an update may have left where only the shell can reach. */
     suspend fun cleanUp(context: Context) {
-        withContext(Dispatchers.IO) { File(context.cacheDir, "update").deleteRecursively() }
-        RootAccess.runShellForOutput("rm -f $COPY.apk $COPY.log")
+        withContext(Dispatchers.IO) { listOfNotNull(context.externalCacheDir, context.cacheDir).forEach { File(it, "update").deleteRecursively() } }
+        ShellAccess.runShellForOutput("rm -f $COPY.apk $COPY.log")
     }
 
     fun openPage(context: Context) {
         runCatchingLogged(TAG, "Page not opened") {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PAGE/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$PAGE/releases")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -131,8 +131,14 @@ object AppUpdates {
 
     internal class Tag(val name: String, val sha: String)
 
-    internal fun releaseOf(json: String): Release {
-        val release = JSONObject(json)
+    internal fun newestOf(json: String): Release? {
+        val all = JSONArray(json)
+        return (0 until all.length()).map { all.getJSONObject(it) }
+            .filter { VERSION.matches(it.optString("tag_name")) && !it.optBoolean("draft") }
+            .map(::releaseOf).maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
+    }
+
+    private fun releaseOf(release: JSONObject): Release {
         val files = release.optJSONArray("assets") ?: JSONArray()
         val apk = (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }
         return Release(bare(release.getString("tag_name")), apk?.optString("browser_download_url"), apk?.optLong("size") ?: 0L)
@@ -180,9 +186,11 @@ object AppUpdates {
         return 0
     }
 
-    private fun bare(version: String) = version.trim().removePrefix("v").removePrefix("V")
+    private fun bare(version: String) = version.trim().removePrefix(EDITION).removePrefix("v").removePrefix("V")
 
-    private val VERSION = Regex("[vV]?\\d+(\\.\\d+)*")
+    /** Both editions live on one page. The tags of this one begin with its name. */
+    private const val EDITION = "noroot-"
+    private val VERSION = Regex("noroot-[vV]?\\d+(\\.\\d+)*")
     private val TRAILER = Regex("^(Co-authored-by|Signed-off-by|Reviewed-by|Change-Id):", RegexOption.IGNORE_CASE)
     private const val COPY = "/data/local/tmp/colorisland-update"
 

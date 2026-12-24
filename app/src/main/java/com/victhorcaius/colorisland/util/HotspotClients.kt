@@ -30,8 +30,8 @@ object HotspotClients {
 
     /** Null when no shell is available */
     suspend fun read(): Int? {
-        if (!RootAccess.hasPermission()) return null
-        val output = RootAccess.runShellForOutput(NEIGHBOURS_COMMAND).getOrNull() ?: return null
+        if (!ShellAccess.hasPermission()) return null
+        val output = ShellAccess.runShellForOutput(NEIGHBOURS_COMMAND).getOrNull() ?: return null
         return countFromNeighbours(output)
     }
 

@@ -17,7 +17,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.victhorcaius.colorisland.util.AppComponents
 import com.victhorcaius.colorisland.util.AppLogRecorder
-import com.victhorcaius.colorisland.util.RootAccess
+import com.victhorcaius.colorisland.util.ShellAccess
 import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import com.victhorcaius.colorisland.util.shellQuote
@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Sees to it that the service that draws the island runs. When the app's process has ended, Android keeps the service
- * switched on in its settings, but ColorOS does not always bind it again, and then there is no island although everything
+ * switched on in its settings, but some phones do not bind it again, and then there is no island although everything
  * looks well. Switched off and on once it is bound anew.
  */
 object OverlayCare {
@@ -119,10 +119,10 @@ object OverlayCare {
             }
             if (done) return
         }
-        // After a start the root shell needs a moment
-        val until = SystemClock.elapsedRealtime() + ROOT_MS
-        while (!RootAccess.hasPermission() && SystemClock.elapsedRealtime() < until) delay(300L)
-        RootAccess.runShellForOutput(command(context.packageName, others.joinToString(":"), all))
+        // After a start the helper needs a moment
+        val until = SystemClock.elapsedRealtime() + SHELL_MS
+        while (!ShellAccess.hasPermission() && SystemClock.elapsedRealtime() < until) delay(300L)
+        ShellAccess.runShellForOutput(command(context.packageName, others.joinToString(":"), all))
             .onFailure { AppLogRecorder.w(TAG, "overlay service not renewed", it) }
     }
 
@@ -140,5 +140,5 @@ object OverlayCare {
         "true"
     ).joinToString("; ")
 
-    private const val ROOT_MS = 6_000L
+    private const val SHELL_MS = 6_000L
 }

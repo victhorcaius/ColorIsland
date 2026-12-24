@@ -12,6 +12,8 @@ package com.victhorcaius.colorisland.ui.app
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -168,8 +170,10 @@ half4 main(float2 xy) {
 }
 """
 
+@RequiresApi(Build.VERSION_CODES.S)
 private fun lensEffect(size: Size, radiusPx: Float, rimPx: Float, blurPx: Float): RenderEffect {
     val blur = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return blur
     return quietly(blur) {
         val shader = RuntimeShader(LENS).apply {
             setFloatUniform("size", size.width, size.height)
@@ -194,7 +198,7 @@ internal fun LensPane(
     var place by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(Size.Zero) }
     val effect = remember(size, density, radius) {
-        if (size.minDimension <= 0f) null
+        if (size.minDimension <= 0f || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null
         else with(density) { lensEffect(size, radius.toPx(), 18.dp.toPx(), 9.dp.toPx()) }.asComposeRenderEffect()
     }
     val shape = RoundedCornerShape(radius)
@@ -211,7 +215,8 @@ internal fun LensPane(
                 }
                 .drawBehind {
                     drawRect(c.base)
-                    translate(source.origin.x - place.x, source.origin.y - place.y) { drawLayer(source.layer) }
+                    // Without the blur what is below would only be in the way of the text
+                    if (effect != null) translate(source.origin.x - place.x, source.origin.y - place.y) { drawLayer(source.layer) }
                 }
         )
         Box(

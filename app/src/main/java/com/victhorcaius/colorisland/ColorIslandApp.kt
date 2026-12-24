@@ -8,17 +8,17 @@
 package com.victhorcaius.colorisland
 
 import android.app.Application
+import android.content.res.Configuration
 import android.os.Build
+import com.victhorcaius.colorisland.adb.ShellLink
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
-import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.service.OverlayCare
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
+import com.victhorcaius.colorisland.util.BarLink
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.LyricOffsets
-import com.victhorcaius.colorisland.util.ModuleLink
-import com.victhorcaius.colorisland.util.RootShell
 import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
 import com.victhorcaius.colorisland.util.quietly
 import dagger.hilt.android.HiltAndroidApp
@@ -38,23 +38,25 @@ class ColorIslandApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // The root probe and the restart helper have processes of their own and need none of this
-        if (getProcessName() != packageName) return
         // A process the system restarted keeps recording from its first line, before settings load
         AppLogRecorder.restore(this)
         AppLanguage.start(this)
-        RootShell.init(this)
         DoNotDisturbState.init(this)
         LyricOffsets.start(this)
         installCrashLogger()
         bypassHiddenApis()
-        ModuleLink.side = ListenerCare
-        ModuleLink.start(this, settingsRepository, appScope)
+        ShellLink.start(this)
+        BarLink.start(this, settingsRepository, appScope)
         OverlayCare.start(this) {
             val settings = settingsRepository.settings.first()
             // Whoever switched the service off in Android itself is only overruled when the app is to be kept running
             settings.enabled && (settings.keepAlive || isOverlayAccessibilityServiceEnabled())
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguage.start(this)
     }
 
     private fun installCrashLogger() {

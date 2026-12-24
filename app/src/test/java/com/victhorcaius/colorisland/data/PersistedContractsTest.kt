@@ -46,8 +46,7 @@ class PersistedContractsTest {
     @Test
     fun persistedStorageNames() {
         assertConstants("island/Hole.kt", mapOf("STORE" to "hole", "KEY" to "place"))
-        assertConstants("util/Setup.kt", mapOf("DONE" to "done", "NO_MODULE" to "without_module", "BOOT" to "boot"))
-        assertConstants("util/RootShell.kt", mapOf("PREFS" to "root_shell", "KEY_WANTED" to "wanted"))
+        assertConstants("util/Setup.kt", mapOf("DONE" to "done"))
         assertConstants("util/AppLogRecorder.kt", mapOf("STATE_PREFS" to "colorisland_log_state"))
 
         assertConstants("util/AppLogRecorder.kt", mapOf("LOG_FILE_NAME" to "colorisland_debug_log.txt"))

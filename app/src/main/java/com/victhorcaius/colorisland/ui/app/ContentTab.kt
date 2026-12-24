@@ -40,7 +40,6 @@ import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.LocalShipping
@@ -123,7 +122,6 @@ internal enum class EventGroup(val label: Int, val icon: ImageVector, val tint: 
         IslandEvent.RING, IslandEvent.VIBRATE, IslandEvent.SILENT, IslandEvent.DND, IslandEvent.MODE
     ),
     Volume(R.string.event_volume, Icons.Rounded.VolumeUp, Color(0xFF5B7083), IslandEvent.VOLUME),
-    Unlock(R.string.event_unlock, Icons.Rounded.Face, Color(0xFF0C8A5B), IslandEvent.FACE_UNLOCK)
 }
 
 private enum class LockChoice { Full, IconOnly, CallsOnly, Nothing }
@@ -175,7 +173,7 @@ internal fun ContentTab(editor: SettingsEditor, gate: Gate, onApps: () -> Unit) 
         }
         SwitchRow(
             stringResource(R.string.only_island), settings.blockSystemPopups, { on -> set { it.copy(blockSystemPopups = on) } },
-            note = stringResource(if (gate.module.popups) R.string.only_island_note else R.string.needs_module)
+            note = stringResource(if (gate.linked) R.string.only_island_note else R.string.needs_shell)
         )
     }
 

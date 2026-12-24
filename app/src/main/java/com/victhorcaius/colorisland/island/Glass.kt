@@ -11,6 +11,7 @@ package com.victhorcaius.colorisland.island
 
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
@@ -66,11 +67,12 @@ internal class WindowGlass(private val host: View) : GlassMaker {
     private val listener = Consumer<Boolean> { allowed = it }
 
     fun attach() {
-        quietly { manager.addCrossWindowBlurEnabledListener(host.context.mainExecutor, listener) }
+        // Before Android 12 no window could blur what is behind it
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) quietly { manager.addCrossWindowBlurEnabledListener(host.context.mainExecutor, listener) }
     }
 
     fun detach() {
-        quietly { manager.removeCrossWindowBlurEnabledListener(listener) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) quietly { manager.removeCrossWindowBlurEnabledListener(listener) }
         allowed = false
     }
 

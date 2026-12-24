@@ -7,12 +7,13 @@
 
 package com.victhorcaius.colorisland.service
 
-import android.content.res.Configuration
-import android.app.LocaleManager
 import android.accessibilityservice.AccessibilityService
+import android.app.LocaleManager
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Rect
+import android.os.Build
 import android.view.accessibility.AccessibilityWindowInfo
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.ShadeDetector
@@ -81,7 +82,9 @@ internal class OverlayShadeTracker(
 
     private fun shadeTitles(): ShadeTitles {
         // System UI speaks the language of the phone, whatever language this app was set to
-        val languages = service.getSystemService(LocaleManager::class.java).systemLocales
+        val languages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            service.getSystemService(LocaleManager::class.java).systemLocales
+        } else Resources.getSystem().configuration.locales
         val locale = languages.toLanguageTags()
         if (locale == shadeTitlesLocale) return shadeTitlesCache
         val systemUi = ShadeDetector.SYSTEM_UI

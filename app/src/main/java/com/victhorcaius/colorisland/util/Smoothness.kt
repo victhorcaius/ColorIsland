@@ -41,13 +41,13 @@ object Smoothness {
         val name = context.packageName
         val version = quietly { context.packageManager.getPackageInfo(name, 0).lastUpdateTime } ?: return@withContext false
         val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
-        if (store.getLong(KEY, 0L) == version || !RootAccess.hasPermission()) return@withContext false
-        val before = RootAccess.runShellForOutput("dumpsys package $name").getOrNull().orEmpty()
+        if (store.getLong(KEY, 0L) == version || !ShellAccess.hasPermission()) return@withContext false
+        val before = ShellAccess.runShellForOutput("dumpsys package $name").getOrNull().orEmpty()
         if (translated(before)) {
             store.edit().putLong(KEY, version).apply()
             return@withContext false
         }
-        val answer = RootAccess.runShellForOutput(command(name))
+        val answer = ShellAccess.runShellForOutput(command(name))
         AppLogRecorder.i(TAG, "translated: ${answer.getOrElse { it.toString() }.trim().take(200)}")
         val done = answer.getOrNull()?.contains("Success") == true
         if (done) store.edit().putLong(KEY, version).commit()

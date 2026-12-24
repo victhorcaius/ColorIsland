@@ -10,14 +10,17 @@
 package com.victhorcaius.colorisland.service
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
+import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityManager
@@ -38,6 +41,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.victhorcaius.colorisland.island.LocalGlass
 import com.victhorcaius.colorisland.island.WindowGlass
 import com.victhorcaius.colorisland.util.runCatchingLogged
+import java.lang.reflect.Proxy
 
 /**
  * The window the island is drawn in: as wide as the screen, from its upper edge down. Only the island itself takes a
@@ -88,7 +92,11 @@ internal class IslandWindow(
                 onOrigin(at[0], at[1])
             }
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) = pushRegion()
+                override fun onViewAttachedToWindow(v: View) {
+                    answerRegion(v)
+                    pushRegion()
+                }
+
                 override fun onViewDetachedFromWindow(v: View) = Unit
             })
         }
@@ -123,6 +131,7 @@ internal class IslandWindow(
      */
     fun moving(on: Boolean) {
         val host = view ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val rate = if (on) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
         host.requestedFrameRate = rate
         for (i in 0 until host.childCount) host.getChildAt(i).requestedFrameRate = rate
@@ -146,7 +155,37 @@ internal class IslandWindow(
 
     private fun pushRegion() {
         val host = view ?: return
-        runCatchingLogged(TAG, "Touch area not set") { host.rootSurfaceControl?.setTouchableRegion(Region(touch)) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatchingLogged(TAG, "Touch area not set") { host.rootSurfaceControl?.setTouchableRegion(Region(touch)) }
+        } else host.requestLayout()
+    }
+
+    /**
+     * Before Android 13 a window is asked for its touch area each time it is laid out, by an interface that is not public.
+     * Without an answer the whole window would take the touch.
+     */
+    @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+    private fun answerRegion(host: View) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        runCatchingLogged(TAG, "Touch area not answered") {
+            val listener = Class.forName("android.view.ViewTreeObserver\$OnComputeInternalInsetsListener")
+            val info = Class.forName("android.view.ViewTreeObserver\$InternalInsetsInfo")
+            val how = info.getMethod("setTouchableInsets", Int::class.javaPrimitiveType)
+            val area = info.getField("touchableRegion")
+            val answer = Proxy.newProxyInstance(listener.classLoader, arrayOf(listener)) { me, method, args ->
+                when (method.name) {
+                    "onComputeInternalInsets" -> {
+                        how.invoke(args[0], TOUCHABLE_REGION)
+                        (area.get(args[0]) as Region).set(touch)
+                    }
+                    "hashCode" -> return@newProxyInstance System.identityHashCode(me)
+                    "equals" -> return@newProxyInstance me === args[0]
+                    "toString" -> return@newProxyInstance TAG
+                }
+                null
+            }
+            ViewTreeObserver::class.java.getMethod("addOnComputeInternalInsetsListener", listener).invoke(host.viewTreeObserver, answer)
+        }
     }
 
     private fun flags(): Int {
@@ -185,6 +224,9 @@ internal class IslandWindow(
 
     private companion object {
         const val TAG = "IslandWindow"
+
+        /** InternalInsetsInfo.TOUCHABLE_INSETS_REGION */
+        const val TOUCHABLE_REGION = 3
     }
 }
 

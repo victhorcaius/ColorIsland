@@ -123,7 +123,7 @@ class NotificationMediaReader(private val context: Context) {
         loadUri(uri, mime, shadeText, stickerHint)?.let { return it }
         // Fast read stops here, the late-picture job comes back with the fallbacks
         if (!allowFallbacks) return null
-        if (!RootAccess.hasPermission()) {
+        if (!ShellAccess.hasPermission()) {
             AppLogRecorder.w(TAG, "Picture fallbacks skipped for $packageName: Shizuku is not available")
             return null
         }
@@ -138,7 +138,7 @@ class NotificationMediaReader(private val context: Context) {
             "file" -> uri.path?.let { "cat ${shellQuote(it)}" }
             else -> null
         } ?: return null
-        val bytes = RootAccess.runShellForBytes(command, MAX_BYTES)
+        val bytes = ShellAccess.runShellForBytes(command, MAX_BYTES)
         if (bytes == null || bytes.isEmpty()) {
             AppLogRecorder.w(TAG, "Picture ${uri.scheme}://${uri.authority} not readable through the shell either")
             return null
@@ -168,7 +168,7 @@ class NotificationMediaReader(private val context: Context) {
                 "\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' -o -iname '*.gif' \\) " +
                 "-mmin -$ageMinutes -size +2k -exec stat -c '%Y|%X|%Z|%n' {} + 2>/dev/null; done"
         }
-        val listing = RootAccess.runShellForBytes(listCommand, 256 * 1024)?.toString(Charsets.UTF_8).orEmpty()
+        val listing = ShellAccess.runShellForBytes(listCommand, 256 * 1024)?.toString(Charsets.UTF_8).orEmpty()
         val newest = PictureFolderPick.pick(listing, postedAtMs, sticker)
         if (newest == null) {
             val seen = PictureFolderPick.parse(listing, sticker).size
@@ -176,7 +176,7 @@ class NotificationMediaReader(private val context: Context) {
             return null
         }
         val path = newest.path
-        val bytes = RootAccess.runShellForBytes("cat ${shellQuote(path)}", MAX_BYTES)
+        val bytes = ShellAccess.runShellForBytes("cat ${shellQuote(path)}", MAX_BYTES)
         if (bytes == null || bytes.isEmpty()) {
             AppLogRecorder.w(TAG, "Picture folder fallback could not read the file")
             return null

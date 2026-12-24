@@ -11,8 +11,13 @@ package com.victhorcaius.colorisland.island
 
 import android.graphics.BlendMode
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.graphics.SweepGradient
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -51,17 +56,48 @@ internal fun LensGlow(on: Boolean, eye: Eye, density: Float) {
     }
     val shown by remember { derivedStateOf { there.value > 0f && time.value < TOTAL_S } }
     // A graphics driver that does not take the light leaves the lens dark, nothing more
-    val light = remember { quietly { LensLight() } }
+    val light = remember { quietly { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LensLight() else LensRing() } }
     if (!shown || light == null) return
     Canvas(Modifier.fillMaxSize()) { drawIntoCanvas { light.draw(it.nativeCanvas, eye, density, time.value, there.value) } }
 }
 
+private interface LensRay {
+    fun draw(canvas: Canvas, eye: Eye, density: Float, t: Float, there: Float)
+}
+
+/** Before Android 13: the same ray without its flame, as a ring that is bright at its head. */
+private class LensRing : LensRay {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val turn = Matrix()
+
+    override fun draw(canvas: Canvas, eye: Eye, density: Float, t: Float, there: Float) {
+        val head = Run.transform((t / ROUND_S).coerceIn(0f, 1f))
+        val tail = min(Burn.transform(((t - BURN_AT_S) / (TOTAL_S - 0.2f - BURN_AT_S)).coerceIn(0f, 1f)), head)
+        if (head - tail < 0.004f) return
+        val fade = there * smooth(t / 0.1f) * (1f - smooth((t - (TOTAL_S - 0.7f)) / 0.7f))
+        val clear = Color.argb(0, 255, 255, 255)
+        turn.setRotate(-90f, eye.x, eye.y)
+        paint.shader = SweepGradient(eye.x, eye.y, intArrayOf(clear, Color.argb(90, 214, 230, 255), Color.WHITE), floatArrayOf(tail, tail + (head - tail) * 0.4f, head))
+            .apply { setLocalMatrix(turn) }
+        for ((width, seen) in listOf(5f to 0.16f, 3f to 0.30f, 1.3f to 1f)) {
+            val r = eye.size / 2f + (0.4f + width / 2f) * density
+            paint.strokeWidth = width * density
+            paint.alpha = (255 * seen * fade).toInt()
+            canvas.drawArc(eye.x - r, eye.y - r, eye.x + r, eye.y + r, tail * 360f - 90f, (head - tail) * 360f, false, paint)
+        }
+    }
+}
+
 /** Worked out for each dot by the graphics chip: how far it is from the lens, and how long ago the head went by. */
-private class LensLight {
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class LensLight : LensRay {
     private val shader = RuntimeShader(LIGHT)
     private val paint = Paint().apply { blendMode = BlendMode.PLUS }
 
-    fun draw(canvas: Canvas, eye: Eye, density: Float, t: Float, there: Float) {
+    override fun draw(canvas: Canvas, eye: Eye, density: Float, t: Float, there: Float) {
         if (!canvas.isHardwareAccelerated) return
         val head = Run.transform((t / ROUND_S).coerceIn(0f, 1f))
         val tail = Burn.transform(((t - BURN_AT_S) / (TOTAL_S - 0.2f - BURN_AT_S)).coerceIn(0f, 1f))

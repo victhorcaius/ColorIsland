@@ -50,7 +50,7 @@ object HotspotUtil {
         quietly(false) { Settings.System.canWrite(context) && stopTetheringDirect(context) }
         CoroutineScope(Dispatchers.IO).launch {
             delay(DIRECT_STOP_CHECK_MS)
-            if (isOn(context)) RootAccess.runShellForOutput("cmd wifi stop-softap")
+            if (isOn(context)) ShellAccess.runShellForOutput("cmd wifi stop-softap")
         }
     }
 

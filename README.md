@@ -2,11 +2,10 @@
 
 *[Tiếng Việt](README.vi.md)*
 
-An island around the front camera for **ColorOS 15**, made to look and move like the one ColorOS has itself, but for the
-notifications of every app. It needs root and an LSPosed framework, and works like a module: once set up it is always there.
-
-**No root, or another phone?** There is an edition without root for Android 11 and later on the
-[`no-root` branch](https://github.com/victhorcaius/ColorIsland/tree/no-root).
+**The edition without root, for Android 11 and later.** An island around the front camera that looks and moves like the one
+of ColorOS, for the notifications of every app. It connects once to the wireless debugging of its own phone, the way Shizuku
+does it but without Shizuku, and grants itself what it needs. For ColorOS 15 with root there is the
+[`main` branch](https://github.com/victhorcaius/ColorIsland/tree/main), which can do more.
 
 > **This is a fork of [Smart Island](https://github.com/agupta07505/SmartIsland) by Animesh Gupta, reworked by vibe
 > coding.** The changes were written with an AI assistant, directed and tried out on one phone by me. It is a hobby project
@@ -30,10 +29,10 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   are and leads to them
 - New messages open by themselves (can be switched off). When one app sends several in a row, the card is smaller from the
   second one on; while Do Not Disturb is on they stay small, or the island goes altogether
-- Turns off the island and the Live Alerts of ColorOS while it runs, and hides status bar icons that would be behind it
-- With the phone on its side it comes and goes with the status bar, which stays while you use the island. Put away it is a
-  small round picture in the middle of the bar
-- Animation for face and fingerprint unlock, and a ray of light that runs once around the lens when an app opens the front camera
+- Hides the notification icons of the status bar, the clock or the battery when it reaches them, and keeps the phone's own
+  pop-ups away
+- With the phone on its side it comes and goes with the status bar. Put away it is a small round picture in the middle of the bar
+- A ray of light runs once around the lens when an app opens the front camera
 - Not on the always-on display, and away while a video or a game fills the screen
 - The words of a song in a drop of glass below the island for as long as it plays, lit up word by word like karaoke, in the
   colours of the cover; one line, or with the next one. Three dots fill up while nobody sings. Works with any player,
@@ -49,24 +48,40 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 
 ## What you need
 
-| | |
-|---|---|
-| System | ColorOS 15 (Android 15). On anything else the setup stops |
-| Root | KernelSU; Magisk and APatch are looked for, too |
-| Module | LSPosed or a fork of it such as Vector |
+- Android 11 or later. No root, no computer, no other app
+- Wi-Fi for the moment of pairing, any network will do
 
-Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones with ColorOS 15 may work, nobody has tried yet.
+| Compared with the edition for root | |
+|---|---|
+| Icons behind the island | go as whole groups, not one by one |
+| Pop-ups of the phone | go for all apps, or for none |
+| Animation for face and fingerprint unlock | not possible without root |
+| An island the maker of the phone has built in | stays; switch it off in the settings of the phone if it can be |
+
+Made for a phone with a camera hole near the middle. Without one, or with the lens in a corner, the island is in the middle of
+the status bar; place and size can be changed in the app. The part that talks to the phone was tested on Android 11 in an
+emulator, so other phones and versions still have to show how it goes there.
 
 ## Installation
 
-1. Install the APK from [Releases](https://github.com/victhorcaius/ColorIsland/releases) and open it.
-2. Choose your language, then allow root for ColorIsland in KernelSU.
-3. Switch the module on in LSPosed/Vector with both scopes, **System Framework** and **System UI**, and restart the phone.
-4. Open the app again. It grants itself all permissions and is ready.
+1. Install the APK from [Releases](https://github.com/victhorcaius/ColorIsland/releases) (the one with *noroot* in its name),
+   open it and choose your language.
+2. Press *Start pairing*. In the settings that open, turn on **Wireless debugging** and tick *Always allow on this network*, then
+   tap its name and choose **Pair device with pairing code**.
+3. Leave that window open, pull down the notifications and type the six digits into the one from ColorIsland. The app
+   connects, grants itself all permissions and comes back to the front.
+4. *Keep the connection* turns on USB debugging and lifts the 7-day limit of debugging permissions, so that losing the Wi-Fi
+   does not end it. Some banking apps refuse to run while USB debugging is on; leave it out then.
 
-Without the module the island works as well, but the one of ColorOS and the icons behind yours stay visible.
+After a restart of the phone the app connects again by itself as soon as there is Wi-Fi. Android 11 and 12 forget the pairing with
+each restart, there it has to be done once more. Until then the island works, only the icons and pop-ups of the phone are there as
+well. All permissions can also be given by hand, without any pairing.
 
-**To uninstall**, use *System → Uninstall ColorIsland* inside the app. That way everything is cleaned up properly.
+On Xiaomi phones turn on *USB debugging (Security settings)* too, on OPPO, OnePlus and realme *Disable permission monitoring*, both
+in Developer options.
+
+**To uninstall**, use *System → Uninstall ColorIsland* inside the app. Icons, pop-ups and the debugging settings go back to what
+they were.
 
 **Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
 update is installed only if it is signed with the same key as the app you have.
@@ -80,8 +95,7 @@ You need JDK 21 and the Android SDK 36.
     export SIGNING_STORE_FILE=... SIGNING_STORE_PASSWORD=... SIGNING_KEY_ALIAS=... SIGNING_KEY_PASSWORD=...
     bash gradlew :app:assembleRelease
 
-`sh app/src/main/native/build.sh` is only needed after a change to `ciroot.c` (clang and lld). The tests run with
-`bash gradlew :app:testDebugUnitTest`.
+The tests run with `bash gradlew :app:testDebugUnitTest`. With `ADB_BIN` set to the `adb` of the SDK, that one is asked to pair, too.
 
 Where things are, below `app/src/main/java/com/victhorcaius/colorisland`:
 
@@ -90,8 +104,9 @@ Where things are, below `app/src/main/java/com/victhorcaius/colorisland`:
 | `island/` | the island: what it shows and when (`IslandBrain`), shape, movement and touch (`IslandView`), capsule, cards, unlock |
 | `service/` | the overlay window, reading notifications and music |
 | `ui/app/` | setup and settings |
-| `util/` | root, permissions, updates, reading what notifications contain |
-| `xposed/` | the part that runs inside System UI and the system server |
+| `adb/` | pairing with wireless debugging, the connection, keeping it |
+| `helper/` | the small program that runs with the rights of the debugging shell |
+| `util/` | permissions, status bar, updates, reading what notifications contain |
 
 ## Licence and thanks
 
@@ -102,5 +117,8 @@ Lyrics come from [LRCLIB](https://lrclib.net) and [lrcmux](https://github.com/f1
 the song are sent there, and only while lyrics are switched on. How they should look was learned from
 [Color Lyric](https://github.com/Luckyumimi/Color-lyric) and [Color Lyric 16](https://github.com/HungNoPro/Color-Lyric-16);
 none of their code is in here.
+
+That an app can pair with its own phone is an idea of [Shizuku](https://github.com/RikkaApps/Shizuku) (Apache License 2.0); how it is done
+was learned from its source and from that of Android and BoringSSL, and written anew.
 
 ColorOS, OPPO and Android are trademarks of their owners. No code or pictures of ColorOS are part of this project.

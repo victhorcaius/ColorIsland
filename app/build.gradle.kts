@@ -39,13 +39,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.victhorcaius.colorisland"
-        minSdk = 35
+        applicationId = "com.victhorcaius.colorisland.noroot"
+        minSdk = 30
         targetSdk = 36
-        versionCode = 11
+        versionCode = 12
         versionName = "1.8"
-        // The phones this is for, and the root helper, are 64-bit ARM
-        ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -66,11 +64,6 @@ android {
     }
 
     packaging {
-        // The root helper is a program: it must lie unpacked in the app's library folder to be started
-        jniLibs {
-            useLegacyPackaging = true
-            keepDebugSymbols += "**/libciroot.so"
-        }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -198,6 +191,8 @@ class RobolectricOfflineArgs(
 
 tasks.withType<Test>().configureEach {
     dependsOn(syncRobolectricSdk)
+    // Conscrypt outside of Android asks an address for its name this way
+    jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
     jvmArgumentProviders.add(
         RobolectricOfflineArgs(
             sdkDir = robolectricDepsDir,
@@ -230,12 +225,8 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.60.1")
     kapt("com.google.dagger:hilt-compiler:2.60.1")
 
-    // Hidden-API exemptions (used for the overlay's touch-through region); no root or LSPosed app needed.
+    // Hidden-API exemptions (used for the overlay's touch-through region); and to pair with wireless debugging.
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
-
-    // The Xposed API is on the phone, LSPosed brings it; only its signatures are needed here.
-    compileOnly(files("libs/xposed-api-82.jar"))
-    testImplementation(files("libs/xposed-api-82.jar"))
 
     debugImplementation(composeBom)
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -247,6 +238,8 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.0")
     testImplementation("app.cash.turbine:turbine:1.1.0")
     testImplementation("org.json:json:20240303")
+    // What Android has built in, for the test of the pairing
+    testImplementation("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
 
     androidTestImplementation(composeBom)
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")

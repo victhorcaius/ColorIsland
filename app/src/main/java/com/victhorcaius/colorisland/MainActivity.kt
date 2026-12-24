@@ -7,6 +7,7 @@
 
 package com.victhorcaius.colorisland
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -15,6 +16,7 @@ import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.service.SystemServiceRecovery
 import com.victhorcaius.colorisland.ui.app.AppRoot
+import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppScreen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -24,6 +26,8 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject lateinit var settingsRepository: ColorIslandSettingsRepository
     @Inject lateinit var notificationRepository: INotificationRepository
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLanguage.speaking(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

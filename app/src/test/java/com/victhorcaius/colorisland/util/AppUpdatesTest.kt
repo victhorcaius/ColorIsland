@@ -29,22 +29,22 @@ class AppUpdatesTest {
 
     @Test
     fun `a release and its file`() {
-        val release = AppUpdates.releaseOf(
-            """{"tag_name":"v1.4","assets":[{"name":"source.zip","browser_download_url":"x","size":1},
-               {"name":"ColorIsland-1.4.apk","browser_download_url":"https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk","size":42}]}"""
-        )
+        val release = AppUpdates.newestOf(
+            """[{"tag_name":"v9.0"},{"tag_name":"noroot-1.3"},{"tag_name":"noroot-1.4","assets":[{"name":"source.zip","browser_download_url":"x","size":1},
+               {"name":"ColorIsland-1.4.apk","browser_download_url":"https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk","size":42}]}]"""
+        )!!
         assertEquals("1.4", release.version)
         assertEquals("https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk", release.apk)
         assertEquals(42L, release.size)
-        assertNull(AppUpdates.releaseOf("""{"tag_name":"v1.4"}""").apk)
+        assertNull(AppUpdates.newestOf("""[{"tag_name":"noroot-1.4"}]""")!!.apk)
     }
 
     @Test
     fun `the newest tag is found among all kinds of tags`() {
         fun tag(name: String) = """{"name":"$name","commit":{"sha":"s-$name"}}"""
-        val tags = AppUpdates.tagsOf("[${listOf("v1.9", "test", "v1.10", "v1.2").joinToString { tag(it) }}]")
-        assertEquals(listOf("v1.10", "v1.9", "v1.2"), tags.map { it.name })
-        assertEquals("s-v1.10", tags.first().sha)
+        val tags = AppUpdates.tagsOf("[${listOf("noroot-1.9", "v2.0", "noroot-1.10", "noroot-1.2").joinToString { tag(it) }}]")
+        assertEquals(listOf("noroot-1.10", "noroot-1.9", "noroot-1.2"), tags.map { it.name })
+        assertEquals("s-noroot-1.10", tags.first().sha)
     }
 
     @Test
@@ -61,7 +61,7 @@ class AppUpdatesTest {
     fun `the newest commit comes first and merges are left out`() {
         fun commit(text: String, parents: Int) =
             """{"parents":[${List(parents) { "{}" }.joinToString()}],"commit":{"message":"$text","committer":{"date":"2026-12-23T11:00:00Z"}}}"""
-        val changes = AppUpdates.changesOf("v1.3", JSONArray("[${commit("a", 1)},${commit("Merge b", 2)},${commit("c", 1)}]"))
+        val changes = AppUpdates.changesOf("noroot-1.3", JSONArray("[${commit("a", 1)},${commit("Merge b", 2)},${commit("c", 1)}]"))
         assertEquals("1.3", changes.version)
         assertEquals("2026-12-23", changes.date)
         assertEquals(listOf("c", "a"), changes.list.map { it.title })

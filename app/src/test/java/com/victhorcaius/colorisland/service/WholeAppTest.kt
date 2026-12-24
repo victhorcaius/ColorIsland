@@ -30,7 +30,6 @@ import com.victhorcaius.colorisland.util.AppScreen
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.DoNotDisturbState
-import com.victhorcaius.colorisland.util.ModuleLink
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,32 +172,32 @@ class WholeAppTest {
     /** On its side the island comes and goes with the status bar. */
     private fun sideways(service: ColorIslandOverlayService, brain: IslandBrain, cards: INotificationRepository) {
         @Suppress("UNCHECKED_CAST")
-        val bar = ModuleLink::class.java.getDeclaredField("_bar").apply { isAccessible = true }.get(ModuleLink) as MutableStateFlow<Boolean?>
+        val bar = ColorIslandOverlayService::class.java.getDeclaredField("listedBar").apply { isAccessible = true }.get(service) as MutableStateFlow<BarWatch.Listed>
         val stage = { brain.scene.value.stage }
         DemoEvents.show(app, cards, IslandEvent.MUSIC, autoExpand = false, stays = true)
         pass(1_500) { stage() == Stage.Capsule }
         assertEquals("upright", Stage.Capsule, stage())
         try {
-            bar.value = false
+            bar.value = BarWatch.Listed.Gone
             RuntimeEnvironment.setQualifiers("+land")
             service.onConfigurationChanged(service.resources.configuration)
             pass(800) { stage() == Stage.Hidden }
             assertEquals("a game fills the screen", Stage.Hidden, stage())
-            bar.value = true
+            bar.value = BarWatch.Listed.There
             pass(800) { stage() == Stage.Capsule }
             assertEquals("the bar was swiped in", Stage.Capsule, stage())
             brain.hide()
             assertEquals(Stage.Dot, stage())
             brain.tap()
             pass(600)
-            bar.value = false
+            bar.value = BarWatch.Listed.Gone
             pass(400)
             assertEquals("somebody reads it", Stage.Card, stage())
             brain.close()
             pass(800) { stage() == Stage.Hidden }
             assertEquals("and it leaves with the bar", Stage.Hidden, stage())
         } finally {
-            bar.value = null
+            bar.value = BarWatch.Listed.Unknown
             RuntimeEnvironment.setQualifiers("+port")
         }
         service.onConfigurationChanged(service.resources.configuration)

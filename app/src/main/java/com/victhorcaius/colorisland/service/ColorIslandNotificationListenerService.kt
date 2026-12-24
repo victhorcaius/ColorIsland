@@ -8,7 +8,7 @@
 package com.victhorcaius.colorisland.service
 
 import android.app.Notification
-import android.app.PendingIntent
+import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -34,7 +34,6 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandNotificationAction
 import com.victhorcaius.colorisland.model.NotificationMedia
-import com.victhorcaius.colorisland.model.RepliedCards
 import com.victhorcaius.colorisland.model.TransferKind
 import com.victhorcaius.colorisland.model.TransferState
 import com.victhorcaius.colorisland.model.VoipCallDetector
@@ -46,13 +45,13 @@ import com.victhorcaius.colorisland.service.NotificationCardReader.readCustomVie
 import com.victhorcaius.colorisland.service.NotificationCardReader.resolveActions
 import com.victhorcaius.colorisland.service.NotificationCardReader.standardActionsOf
 import com.victhorcaius.colorisland.util.AppLogRecorder
+import com.victhorcaius.colorisland.util.BarLink
 import com.victhorcaius.colorisland.util.CallCardRules
 import com.victhorcaius.colorisland.util.CallStyleExtras
 import com.victhorcaius.colorisland.util.ClockPackageRules
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.EnvironmentDiagnostics
-import com.victhorcaius.colorisland.util.ModuleLink
 import com.victhorcaius.colorisland.util.NotificationFilter
 import com.victhorcaius.colorisland.util.NotificationMediaReader
 import com.victhorcaius.colorisland.util.NotificationTrace
@@ -61,7 +60,6 @@ import com.victhorcaius.colorisland.util.OemDeviceRules
 import com.victhorcaius.colorisland.util.RecordingClock
 import com.victhorcaius.colorisland.util.StalePostGuard
 import com.victhorcaius.colorisland.util.TimerStopwatchParser
-import com.victhorcaius.colorisland.util.TransferClassifier
 import com.victhorcaius.colorisland.util.TransferDetector
 import com.victhorcaius.colorisland.util.TransferExpiry
 import com.victhorcaius.colorisland.util.TransferInput
@@ -70,6 +68,7 @@ import com.victhorcaius.colorisland.util.expandedText
 import com.victhorcaius.colorisland.util.isCallEnded
 import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
 import com.victhorcaius.colorisland.util.isScreenRecordingComplete
+import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.readerTextWithoutPictures
 import com.victhorcaius.colorisland.util.runCatchingLogged
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
@@ -180,11 +179,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 }
             }
         }
-        val waiting = synchronized(early) {
-            alive = this
-            early.values.toList().also { early.clear() }
-        }
-        waiting.forEach { hand -> runCatchingLogged(TAG, "Early notification not taken") { hand(this) } }
     }
 
     private fun handleCommand(command: ColorIslandCommand) {
@@ -294,7 +288,6 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     override fun onDestroy() {
         AppLogRecorder.w("ListenerLifecycle", "listener destroyed (pid=${Process.myPid()})")
-        if (alive === this) alive = null
         try {
             unregisterReceiver(viewButtonReceiver)
         } catch (_: IllegalArgumentException) {
@@ -340,10 +333,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         onNotificationPosted(sbn, null)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) = posted(sbn, rankingMap, null)
-
-    /** [passedOn]: what system UI knows about the notification when it, not the system, delivers it. */
-    private fun posted(sbn: StatusBarNotification, rankingMap: RankingMap?, passedOn: CapturedNotificationRanking?) {
+    override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap?) {
+        tellIcons()
         runCatchingLogged(TAG, "onNotificationPosted callback failed") {
         if (sbn.packageName == packageName && !DemoNotification.isDemo(sbn)) return@runCatchingLogged
 
@@ -365,7 +356,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         }
 
         // Capture channel sound and ranking synchronously before synchronous cancel removes it from currentRanking
-        val capturedRanking = passedOn ?: runCatchingLogged(TAG, "Failed to capture notification ranking") {
+        val capturedRanking = runCatchingLogged(TAG, "Failed to capture notification ranking") {
             CapturedNotificationRanking.of(sbn.key, rankingMap, currentRanking)
         }
 
@@ -395,6 +386,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap?, reason: Int) {
+        tellIcons()
         runCatchingLogged(TAG, "onNotificationRemoved callback failed") {
         tracer.traceStage(sbn, "SYSTEM-REMOVED", "reason=$reason(${NotificationModeRules.removalReasonName(reason)}) onIsland=${notificationRepository.notifications.value.any { it.key == sbn.key }}")
 
@@ -468,7 +460,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
             "onListenerConnected pid=${Process.myPid()} " +
                 EnvironmentDiagnostics.snapshot(this)
         )
-        passedOnNow.clear()
+        tellIcons()
         startLookouts()
         try {
             serviceScope.launch {
@@ -953,7 +945,7 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
         callPostGuard.noteRemoved(key, System.currentTimeMillis())
         latePictures.cancel(key)
         try {
-            if (isSystemConnected) cancelNotification(key) else ModuleLink.cancelNotification(key)
+            if (isSystemConnected) cancelNotification(key)
         } catch (e: Exception) {
             AppLogRecorder.e(TAG, "forceCancel failed", e)
         }
@@ -974,73 +966,28 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
 
     private val mediaReader by lazy { NotificationMediaReader(applicationContext) }
 
-    // ---- notifications system UI passes on while the system does not bind this listener
-
-    private val passedOnNow = ConcurrentHashMap<String, StatusBarNotification>()
-
-    /** Null when nobody can say: an unbound listener reads an empty shade, and that must not end any card. */
-    private fun inTheShade(): Array<StatusBarNotification>? = when {
-        isSystemConnected -> activeNotifications
-        ListenerCare.path.value == ListenerCare.Path.Relay -> passedOnNow.values.toTypedArray()
-        else -> null
-    }
-
-    private fun takePassedOn(sbn: StatusBarNotification, ranking: CapturedNotificationRanking, wasThere: Boolean) {
-        if (isSystemConnected) return
-        passedOnNow[sbn.key] = sbn
-        startLookouts()
-        if (!wasThere) return posted(sbn, null, ranking)
-        serviceScope.launch {
-            runSuspendCatchingLogged(TAG, "Notification from the shade not taken") {
-                val settings = repository.settings.first()
-                currentSettings = settings
-                if (!settings.enabled || suppressionReasonFor(sbn) != null) return@runSuspendCatchingLogged
-                val mode = sbn.notification.toIslandMode(sbn)
-                // Messages from before are no news any more
-                if (!NotificationModeRules.isPersistent(mode)) return@runSuspendCatchingLogged
-                handleNotificationPosted(sbn, settings, isInitialSync = true, capturedRanking = ranking)
+    /** How many icons stand in the status bar, so that they go only when the island really needs the room. */
+    private fun tellIcons() {
+        quietly {
+            val order = currentRanking ?: return
+            val one = Ranking()
+            val each = HashMap<String, Int>()
+            for (key in order.orderedKeys) {
+                if (order.getRanking(key, one) && one.importance > NotificationManager.IMPORTANCE_MIN) each.merge(key.split('|').getOrElse(1) { key }, 1, Int::plus)
             }
+            // Android itself puts four and more of one app together
+            BarLink.setIcons(each.values.sumOf { if (it >= 4) 1 else it })
         }
     }
 
-    private fun takeRemoval(key: String, reason: Int) {
-        val sbn = passedOnNow.remove(key) ?: return
-        if (!isSystemConnected) onNotificationRemoved(sbn, null, reason)
-    }
+    /** Null when nobody can say: an unbound listener reads an empty shade, and that must not end any card. */
+    private fun inTheShade(): Array<StatusBarNotification>? = if (isSystemConnected) activeNotifications else null
 
     companion object {
         private const val SHOWN_POSTS_MAX = 400
 
         /** A transfer that has not said anything for this long is taken for dead. */
         private const val TRANSFER_EXPIRY_MINUTES = 15
-
-        @Volatile private var alive: ColorIslandNotificationListenerService? = null
-
-        /** What system UI passed on before this service was there to take it. */
-        private val early = LinkedHashMap<String, (ColorIslandNotificationListenerService) -> Unit>()
-
-        internal fun passedOn(sbn: StatusBarNotification, importance: Int, mayBeHeard: Boolean, wasThere: Boolean) {
-            val hand = { to: ColorIslandNotificationListenerService ->
-                to.takePassedOn(sbn, CapturedNotificationRanking(importance, mayBeHeard), wasThere)
-            }
-            synchronized(early) {
-                val service = alive
-                if (service == null) {
-                    if (early.size >= EARLY_MAX) early.remove(early.keys.first())
-                    early[sbn.key] = hand
-                    null
-                } else service
-            }?.let(hand)
-        }
-
-        internal fun passedOnRemoval(key: String, reason: Int) {
-            synchronized(early) {
-                early.remove(key)
-                alive
-            }?.takeRemoval(key, reason)
-        }
-
-        private const val EARLY_MAX = 80
 
         @Volatile
         var isSystemConnected: Boolean = false

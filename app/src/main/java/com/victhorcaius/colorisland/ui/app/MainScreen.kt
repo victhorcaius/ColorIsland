@@ -107,7 +107,6 @@ internal fun MainScreen(
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var apps by rememberSaveable { mutableStateOf(false) }
-    var restartSheet by remember { mutableStateOf(false) }
     val lens = rememberLensSource()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -153,7 +152,7 @@ internal fun MainScreen(
                                 Try(deck)
                                 ContentTab(editor, gate, onApps = { apps = true })
                             }
-                            Tab.System -> SystemTab(editor, gate, onSetup, onRestart = { restartSheet = true })
+                            Tab.System -> SystemTab(editor, gate, onSetup)
                         }
                     }
                 }
@@ -164,12 +163,10 @@ internal fun MainScreen(
                 .widthIn(max = 480.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            RestartReminder(lens, onOpen = { restartSheet = true })
             Verdict(lens, editor)
             if (!apps) TabBar(lens, tab) { tab = it }
         }
         AnimatedVisibility(phone.full, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) { FullDemo(deck, phone, editor) }
-        RestartSheet(lens, restartSheet) { restartSheet = false }
     }
 }
 

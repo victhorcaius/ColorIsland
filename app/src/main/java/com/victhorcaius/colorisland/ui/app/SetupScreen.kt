@@ -9,7 +9,15 @@
 
 package com.victhorcaius.colorisland.ui.app
 
+import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -29,6 +37,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +45,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -56,23 +67,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.victhorcaius.colorisland.R
+import com.victhorcaius.colorisland.adb.PairingService
+import com.victhorcaius.colorisland.adb.ShellLink
+import com.victhorcaius.colorisland.adb.WrongCode
 import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
 import com.victhorcaius.colorisland.util.NeighbourApps
-import com.victhorcaius.colorisland.util.RootShell
-import com.victhorcaius.colorisland.util.SetupMemory
+import com.victhorcaius.colorisland.util.quietly
+import java.io.IOException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class Step { Busy, Done, Todo, Waiting }
 
-/** The door of the app: root, module, permissions. Each step answers by itself, the button at the end opens the app. */
+/** The door of the app: the connection, then the permissions. The connection only saves work, so it can be left out. */
 @Composable
 internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit) {
     val context = LocalContext.current
@@ -81,9 +98,6 @@ internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit)
     val lens = rememberLensSource()
     var granting by remember { mutableStateOf(false) }
     var tried by remember { mutableStateOf(false) }
-    var withoutModule by remember { mutableStateOf(SetupMemory.withoutModule(context)) }
-    var restartSheet by remember { mutableStateOf(false) }
-    val moduleOn = gate.module.connected && gate.module.server
 
     fun grant() {
         if (granting) return
@@ -96,27 +110,13 @@ internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit)
         }
     }
     // Everything is granted at once and without asking what to leave out
-    LaunchedEffect(gate.powers) { if (gate.phoneFits && gate.powers && gate.missing.isNotEmpty() && !tried) grant() }
+    LaunchedEffect(gate.linked) { if (gate.linked && gate.missing.isNotEmpty() && !tried) grant() }
 
-    val rootStep = when {
-        gate.root.state == RootShell.State.Ready || gate.module.server -> Step.Done
-        gate.root.state == RootShell.State.Checking || gate.root.state == RootShell.State.Unknown ||
-            gate.root.state == RootShell.State.RestartNeeded -> Step.Busy
-        else -> Step.Todo
-    }
-    val moduleStep = when {
-        moduleOn -> Step.Done
-        rootStep != Step.Done -> Step.Waiting
-        withoutModule -> Step.Done
-        else -> Step.Todo
-    }
     val grantStep = when {
         granting -> Step.Busy
         gate.missing.isEmpty() -> Step.Done
-        !gate.powers -> Step.Waiting
         else -> Step.Todo
     }
-    val ready = gate.phoneFits && gate.powers && gate.missing.isEmpty() && moduleStep == Step.Done
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -132,140 +132,246 @@ internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit)
                 )
             }
             LanguageGroup(stringResource(R.string.language_note))
-            if (!gate.phoneFits) {
-                StepPane(stringResource(R.string.setup_phone), stringResource(R.string.setup_phone_other), Step.Todo)
-            } else {
-                RootStep(gate, rootStep)
-                ModuleStep(gate, moduleStep, moduleOn, onRestart = { restartSheet = true }, onSkip = {
-                    withoutModule = true
-                    SetupMemory.setWithoutModule(context, true)
-                })
-                GrantStep(gate, grantStep, tried, onGrant = ::grant)
-                ForerunnerNote()
-            }
+            LinkStep(gate)
+            if (gate.linked) KeepStep()
+            GrantStep(gate, grantStep, tried, onGrant = ::grant)
+            ForerunnerNote()
             Spacer(Modifier.height(96.dp))
         }
-        if (gate.phoneFits) {
-            LensPane(
-                lens, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)
-                    .widthIn(max = 560.dp).fillMaxWidth(), radius = 30.dp
-            ) {
-                GlassButton(
-                    stringResource(if (ready) R.string.setup_enter else R.string.setup_not_ready), onEnter,
-                    Modifier.fillMaxWidth().padding(7.dp), strong = ready, enabled = ready
-                )
-            }
-        }
-        RestartSheet(lens, restartSheet) { restartSheet = false }
-    }
-}
-
-@Composable
-private fun RootStep(gate: Gate, step: Step) {
-    val context = LocalContext.current
-    val state = gate.root.state
-    val note = when {
-        state == RootShell.State.Ready -> stringResource(R.string.root_ready)
-        gate.module.server -> stringResource(R.string.root_by_module)
-        step == Step.Busy -> stringResource(R.string.root_checking)
-        state == RootShell.State.Denied -> stringResource(R.string.root_refused)
-        else -> stringResource(R.string.root_missing)
-    }
-    StepPane(stringResource(R.string.setup_root), note, step) {
-        if (step != Step.Todo) return@StepPane
-        Hints(R.string.root_hint_1, R.string.root_hint_2, R.string.root_hint_3)
-        val manager = remember { NeighbourApps.rootManager(context) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (manager != null) {
-                GlassButton(
-                    stringResource(R.string.root_open_manager), { NeighbourApps.open(context, manager) },
-                    Modifier.weight(1f), icon = Icons.Rounded.OpenInNew
-                )
-            }
+        LensPane(
+            lens, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)
+                .widthIn(max = 560.dp).fillMaxWidth(), radius = 30.dp
+        ) {
             GlassButton(
-                stringResource(R.string.root_check_again), {
-                    // From scratch: a new process, so that nothing of the last look is left
-                    (context as? Activity)?.let { SetupMemory.restart(it) }
-                },
-                Modifier.weight(1f), icon = Icons.Rounded.Refresh, strong = true
+                stringResource(if (gate.open) R.string.setup_enter else R.string.setup_not_ready), onEnter,
+                Modifier.fillMaxWidth().padding(7.dp), strong = gate.open, enabled = gate.open
             )
         }
-        Details(gate)
     }
 }
 
-/** What was tried, for somebody who wants to know or to report it. */
+/** What stands in the way of the connection, in words. */
+internal fun linkNote(link: ShellLink.Report): Int = when (link.state) {
+    ShellLink.State.Ready -> R.string.link_on
+    ShellLink.State.Working, ShellLink.State.Unknown -> R.string.link_working
+    ShellLink.State.Off -> when (link.problem) {
+        ShellLink.Problem.None -> R.string.link_working
+        ShellLink.Problem.NotPaired -> if (link.forgotten) R.string.link_forgotten else R.string.link_not_paired
+        ShellLink.Problem.NoWifi -> R.string.link_no_wifi
+        ShellLink.Problem.Off -> R.string.link_off
+        ShellLink.Problem.NotFound -> R.string.link_not_found
+        ShellLink.Problem.NoHelper -> R.string.link_no_helper
+    }
+}
+
+/** Pairing with the wireless debugging of this phone. */
 @Composable
-private fun Details(gate: Gate) {
+private fun LinkStep(gate: Gate) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val stage by PairingService.stage.collectAsStateWithLifecycle()
+    val busy = gate.link.state == ShellLink.State.Working || gate.link.state == ShellLink.State.Unknown ||
+        stage == PairingService.Stage.Pairing || stage == PairingService.Stage.Connecting
+    val step = if (gate.linked) Step.Done else if (busy) Step.Busy else Step.Todo
+    val note = when {
+        gate.linked -> R.string.link_on
+        stage == PairingService.Stage.Looking || stage == PairingService.Stage.Asking -> R.string.link_waits
+        stage == PairingService.Stage.WrongCode -> R.string.pair_wrong_note
+        stage == PairingService.Stage.Failed -> R.string.pair_failed_note
+        else -> linkNote(gate.link)
+    }
+    var byHand by remember { mutableStateOf(false) }
+    var developer by remember { mutableStateOf(WirelessPage.developer(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000L)
+            developer = WirelessPage.developer(context)
+        }
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
+        // Without a notification there is no place for the code but this screen
+        if (given) WirelessPage.pair(context) else byHand = true
+    }
+    StepPane(stringResource(R.string.setup_link), stringResource(note), step) {
+        if (step != Step.Todo) return@StepPane
+        if (gate.link.problem != ShellLink.Problem.NotPaired) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassButton(stringResource(R.string.link_open_page), { WirelessPage.open(context) }, Modifier.weight(1f))
+                GlassButton(
+                    stringResource(R.string.link_connect), { scope.launch { ShellLink.connect(context, asked = true) } },
+                    Modifier.weight(1f), icon = Icons.Rounded.Refresh, strong = true
+                )
+            }
+            return@StepPane
+        }
+        if (!developer) {
+            Hints(R.string.dev_hint_1, R.string.dev_hint_2, R.string.dev_hint_3)
+            GlassButton(stringResource(R.string.dev_open), { WirelessPage.openAbout(context) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.OpenInNew, strong = true)
+            return@StepPane
+        }
+        Hints(R.string.pair_hint_1, R.string.pair_hint_2, R.string.pair_hint_3)
+        GlassButton(
+            stringResource(R.string.pair_start), {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !IslandGrant.Notifications.granted(context)) {
+                    ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else WirelessPage.pair(context)
+            },
+            Modifier.fillMaxWidth(), icon = Icons.Rounded.OpenInNew, strong = true
+        )
+        Text(
+            stringResource(R.string.pair_by_hand), style = AppType.chip, color = LocalAppColors.current.accent,
+            modifier = Modifier.clip(CircleShape).clickable { byHand = !byHand }.padding(horizontal = 6.dp, vertical = 8.dp)
+        )
+        AnimatedVisibility(byHand) { ByHand() }
+    }
+}
+
+/** For split screen, and for phones whose notifications take no text. */
+@Composable
+private fun ByHand() {
     val context = LocalContext.current
     val c = LocalAppColors.current
-    var open by remember { mutableStateOf(false) }
-    Text(
-        stringResource(if (open) R.string.details_hide else R.string.details_show), style = AppType.chip, color = c.accent,
-        modifier = Modifier.clip(CircleShape).clickable { open = !open }.padding(horizontal = 6.dp, vertical = 8.dp)
-    )
-    AnimatedVisibility(open) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                gate.root.attempts.joinToString("\n").ifEmpty { "-" },
-                style = AppType.tiny.copy(fontFamily = FontFamily.Monospace), color = c.inkSoft
-            )
-            GlassButton(stringResource(R.string.copy), { copyText(context, statusText(context, gate, null)) })
+    val scope = rememberCoroutineScope()
+    var port by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var trouble by remember { mutableStateOf<Int?>(null) }
+    val at = port.substringAfterLast(':').toIntOrNull()?.takeIf { it in 1..65_535 }
+    val ready = !busy && at != null && code.count { it.isDigit() } == 6
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.pair_by_hand_note), style = AppType.note, color = c.inkSoft)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NumberField(port, R.string.pair_port, Modifier.weight(1f)) { port = it.take(21) }
+            NumberField(code, R.string.pair_code, Modifier.weight(1f)) { code = it.take(7) }
         }
+        trouble?.let { Text(stringResource(it), style = AppType.note, color = c.bad) }
+        GlassButton(
+            stringResource(R.string.pair_go), {
+                busy = true
+                trouble = null
+                scope.launch {
+                    trouble = try {
+                        ShellLink.pair(context, at ?: 0, code)
+                        if (PairingService.finish(context)) null else linkNote(ShellLink.report.value)
+                    } catch (e: IOException) {
+                        if (e is WrongCode) R.string.pair_wrong_note else R.string.pair_failed_note
+                    }
+                    busy = false
+                }
+            },
+            Modifier.fillMaxWidth(), strong = ready, enabled = ready
+        )
     }
 }
 
 @Composable
-private fun ModuleStep(gate: Gate, step: Step, on: Boolean, onRestart: () -> Unit, onSkip: () -> Unit) {
-    val note = when {
-        on -> stringResource(R.string.module_on)
-        step == Step.Waiting -> stringResource(R.string.module_waiting)
-        gate.module.connected || gate.module.server -> stringResource(R.string.module_half)
-        step == Step.Done -> stringResource(R.string.module_skipped)
-        else -> stringResource(R.string.module_off)
+private fun NumberField(value: String, hint: Int, modifier: Modifier, onValue: (String) -> Unit) {
+    val c = LocalAppColors.current
+    Box(
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(c.pane).padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) Text(stringResource(hint), style = AppType.body, color = c.inkSoft)
+        BasicTextField(
+            value, onValue, Modifier.fillMaxWidth(), singleLine = true, textStyle = AppType.body.copy(color = c.ink),
+            cursorBrush = SolidColor(c.accent), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+        )
     }
-    StepPane(stringResource(R.string.setup_module), note, step, soft = step == Step.Done && !on) {
-        if (step != Step.Todo) return@StepPane
-        Hints(R.string.module_hint_1, R.string.module_hint_2, R.string.module_hint_3)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GlassButton(stringResource(R.string.module_skip), onSkip, Modifier.weight(1f))
-            GlassButton(stringResource(R.string.restart_open), onRestart, Modifier.weight(1f), strong = true)
-        }
+}
+
+/** Without this the shell ends with the Wi-Fi. It changes the phone, so it is the user's to decide. */
+@Composable
+private fun KeepStep() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var kept by remember { mutableStateOf(ShellLink.kept(context)) }
+    StepPane(
+        stringResource(R.string.setup_keep), stringResource(if (kept) R.string.keep_done else R.string.keep_note),
+        if (kept) Step.Done else Step.Todo
+    ) {
+        if (!kept) GlassButton(
+            stringResource(R.string.keep_do), { scope.launch { kept = ShellLink.keep(context) } }, Modifier.fillMaxWidth(), strong = true
+        )
     }
 }
 
 @Composable
 private fun GrantStep(gate: Gate, step: Step, tried: Boolean, onGrant: () -> Unit) {
+    val activity = LocalContext.current as? Activity
     val note = when (step) {
         Step.Done -> stringResource(R.string.grants_done)
         Step.Busy -> stringResource(R.string.grants_busy)
-        Step.Waiting -> stringResource(R.string.grants_waiting)
-        Step.Todo -> stringResource(if (tried) R.string.grants_some_missing else R.string.grants_todo)
+        else -> stringResource(if (!gate.linked) R.string.grants_by_hand else if (tried) R.string.grants_some_missing else R.string.grants_todo)
     }
     val c = LocalAppColors.current
     StepPane(stringResource(R.string.setup_grants), note, step) {
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             IslandGrant.entries.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { grant ->
                         val has = grant !in gate.missing
                         Row(
-                            Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Modifier.weight(1f).clip(CircleShape)
+                                .clickable(enabled = !has && activity != null) { activity?.let { IslandGrants.open(it, grant) } }
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Box(
-                                Modifier.size(18.dp).clip(CircleShape).background(if (has) c.good else c.inkFaint),
+                                Modifier.size(18.dp).clip(CircleShape)
+                                    .background(if (has) c.good else if (grant.needed) c.warn else c.inkFaint),
                                 contentAlignment = Alignment.Center
                             ) { if (has) Icon(Icons.Rounded.Check, null, Modifier.size(13.dp), c.base) }
-                            Text(stringResource(grant.label()), style = AppType.note, color = if (has) c.ink else c.inkSoft)
+                            Text(
+                                stringResource(grant.label()), style = AppType.note, color = if (has) c.ink else c.accent
+                            )
                         }
                     }
                 }
             }
         }
-        if (step == Step.Todo) {
+        if (step != Step.Todo) return@StepPane
+        if (gate.linked) {
+            makersHint()?.takeIf { tried }?.let { Text(stringResource(it), style = AppType.note, color = c.ink) }
             GlassButton(stringResource(R.string.grants_again), onGrant, Modifier.fillMaxWidth(), strong = true)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null) {
+            Text(stringResource(R.string.grants_locked), style = AppType.note, color = c.inkSoft)
+            GlassButton(stringResource(R.string.grants_app_page), { IslandGrants.openAppPage(activity) }, Modifier.fillMaxWidth())
         }
+    }
+}
+
+/** Two makers keep the debugging shell from granting anything until a switch of their own is on. */
+private fun makersHint(): Int? = when (Build.MANUFACTURER.orEmpty().lowercase()) {
+    "xiaomi", "redmi", "poco" -> R.string.hint_xiaomi
+    "oppo", "oneplus", "realme" -> R.string.hint_oppo
+    else -> null
+}
+
+/** The pages of the phone's settings that belong to the connection. */
+internal object WirelessPage {
+    private const val KEY = ":settings:fragment_args_key"
+    private const val WIRELESS = "toggle_adb_wireless"
+
+    fun developer(context: Context): Boolean =
+        quietly(true) { Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1 }
+
+    fun pair(context: Context) {
+        PairingService.start(context)
+        open(context)
+    }
+
+    fun open(context: Context) = go(
+        context,
+        // The settings scroll down to that line and light it up
+        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).putExtra(KEY, WIRELESS)
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(KEY, WIRELESS) }),
+        Intent(Settings.ACTION_SETTINGS)
+    )
+
+    fun openAbout(context: Context) = go(context, Intent(Settings.ACTION_DEVICE_INFO_SETTINGS), Intent(Settings.ACTION_SETTINGS))
+
+    private fun go(context: Context, vararg pages: Intent) {
+        pages.firstOrNull { quietly(false) { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true } }
     }
 }
 

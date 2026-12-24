@@ -25,6 +25,9 @@
     <!-- Asks the system to remove the old island, or this app; the system asks the user. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The moment of pairing, see adb/PairingService.kt. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Turning the hotspot off from its card. -->
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
@@ -33,7 +36,7 @@
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <!-- Given by root only: to have the system bind the overlay service again when it was lost -->
+    <!-- Given by the debugging shell only: to have the system bind the overlay service again, and for wireless debugging after a restart -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -42,15 +45,8 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <queries>
-        <!-- Root managers, so that the setup can open the one on this phone. -->
-        <package android:name="me.weishu.kernelsu" />
-        <package android:name="com.rifsxd.ksunext" />
-        <package android:name="com.sukisu.ultra" />
-        <package android:name="com.resukisu.resukisu" />
-        <package android:name="me.bmax.apatch" />
-        <package android:name="com.topjohnwu.magisk" />
-        <package android:name="org.lsposed.manager" />
-        <!-- The app this one grew out of: two islands would cover each other. -->
+        <!-- The edition for root and the app both grew out of: two islands would cover each other. -->
+        <package android:name="com.victhorcaius.colorisland" />
         <package android:name="com.agupta07505.smartisland" />
         <package android:name="com.agupta07505.smartisland.root" />
         <package android:name="com.android.systemui" />
@@ -125,23 +121,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:localeConfig="@xml/locales_config"
-        android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.ColorIsland">
-
-        <!-- The same APK is the LSPosed module (xposed/IslandHook). -->
-        <meta-data
-            android:name="xposedmodule"
-            android:value="true" />
-        <meta-data
-            android:name="xposeddescription"
-            android:value="@string/xposed_description" />
-        <meta-data
-            android:name="xposedminversion"
-            android:value="82" />
-        <meta-data
-            android:name="xposedscope"
-            android:resource="@array/xposed_scope" />
 
         <activity
             android:name=".MainActivity"
@@ -156,22 +137,15 @@
             </intent-filter>
         </activity>
 
-        <!-- Starts the app in a new process, see util/RootProbe.kt. -->
-        <activity
-            android:name=".util.RestartActivity"
-            android:process=":restart"
+        <!-- Asks for the pairing code of wireless debugging while the settings show it. Runs for that moment only. -->
+        <service
+            android:name=".adb.PairingService"
             android:exported="false"
-            android:excludeFromRecents="true"
-            android:noHistory="true"
-            android:theme="@style/Theme.ColorIsland" />
-
-        <!-- Looks for root from a process that has just started. -->
-        <provider
-            android:name=".util.RootProbeProvider"
-            android:authorities="${applicationId}.rootprobe"
-            android:process=":probe"
-            android:exported="false" />
-
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Takes the pairing code of wireless debugging in a notification while the system settings are open" />
+        </service>
         <service
             android:name=".service.ColorIslandOverlayService"
             android:exported="true"

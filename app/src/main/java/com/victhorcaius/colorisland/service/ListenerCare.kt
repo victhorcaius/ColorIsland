@@ -11,15 +11,13 @@ package com.victhorcaius.colorisland.service
 
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.service.notification.StatusBarNotification
 import com.victhorcaius.colorisland.util.AppComponents
 import com.victhorcaius.colorisland.util.AppLogRecorder
+import com.victhorcaius.colorisland.util.BarLink
 import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
-import com.victhorcaius.colorisland.util.ModuleLink
-import com.victhorcaius.colorisland.util.RootAccess
+import com.victhorcaius.colorisland.util.ShellAccess
 import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import com.victhorcaius.colorisland.util.shellQuote
@@ -31,24 +29,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * Sees to it that notifications really arrive. ColorOS may leave the listener of an app unbound although the permission
+ * Sees to it that notifications really arrive. Some phones leave the listener of an app unbound although the permission
  * is there; asking Android for a rebind does nothing in that case, because on paper it is bound. So the permission is
- * taken and given again, first the gentle way, then with root, then by the module, and until one of them works system UI
- * passes the notifications on ([ModuleLink]).
+ * taken and given again, first the gentle way, then through the shell.
  */
-object ListenerCare : ModuleLink.ListenerSide {
+object ListenerCare {
     enum class Path {
         /** Nothing arrives yet. */
         None,
 
         /** Android itself delivers. */
-        Direct,
-
-        /** The module inside system UI passes them on. */
-        Relay
+        Direct
     }
 
     private const val TAG = "ListenerCare"
@@ -61,7 +54,6 @@ object ListenerCare : ModuleLink.ListenerSide {
 
     private var job: Job? = null
     @Volatile private var bound = false
-    @Volatile private var relayed = false
 
     /** The listener was bound or let go by the system. */
     fun bound(context: Context, on: Boolean) {
@@ -70,22 +62,9 @@ object ListenerCare : ModuleLink.ListenerSide {
         if (!on) look(context)
     }
 
-    /** System UI has begun, or stopped, to pass notifications on. */
-    override fun relayed(on: Boolean) {
-        relayed = on
-        publish()
-    }
-
-    override fun posted(sbn: StatusBarNotification, importance: Int, mayBeHeard: Boolean, wasThere: Boolean) =
-        ColorIslandNotificationListenerService.passedOn(sbn, importance, mayBeHeard, wasThere)
-
-    override fun removed(key: String, reason: Int) = ColorIslandNotificationListenerService.passedOnRemoval(key, reason)
-
     private fun publish() {
-        _path.value = if (bound) Path.Direct else if (relayed) Path.Relay else Path.None
-        // Two deliveries of one notification would be one too many
-        ModuleLink.setRelayWanted(!bound)
-        ModuleLink.setListening(bound || relayed)
+        _path.value = if (bound) Path.Direct else Path.None
+        BarLink.setListening(bound)
     }
 
     /** Looks after the listener until it is bound. Cheap to call again. */
@@ -98,7 +77,6 @@ object ListenerCare : ModuleLink.ListenerSide {
                 if (arrives()) return@runSuspendCatchingLogged
                 for (round in 0..pauses.size) {
                     if (IslandGrant.NotificationAccess.granted(app)) {
-                        startByHand(app)
                         for ((name, step) in steps) {
                             AppLogRecorder.w(TAG, "listener not bound, trying: $name")
                             if (step(app) && arrives()) return@runSuspendCatchingLogged
@@ -111,11 +89,6 @@ object ListenerCare : ModuleLink.ListenerSide {
         }
     }
 
-    /** An instance of our own, for the relay to talk to. Bound by the system it becomes the same one. */
-    private fun startByHand(app: Context) {
-        quietly { app.startService(Intent().setComponent(listener(app))) }
-    }
-
     private suspend fun arrives(): Boolean {
         repeat((PATIENCE_MS / 100L).toInt()) {
             if (bound) return true
@@ -126,8 +99,7 @@ object ListenerCare : ModuleLink.ListenerSide {
 
     private val steps: List<Pair<String, suspend (Context) -> Boolean>> = listOf(
         "switching the component" to ::switchComponent,
-        "root" to ::throughRoot,
-        "module" to { _ -> withContext(Dispatchers.IO) { ModuleLink.renewListener() } }
+        "shell" to ::throughShell
     )
 
     private fun listener(context: Context) = ComponentName(context.packageName, AppComponents.LISTENER_SERVICE)
@@ -143,10 +115,10 @@ object ListenerCare : ModuleLink.ListenerSide {
         true
     }
 
-    private suspend fun throughRoot(context: Context): Boolean {
-        if (!RootAccess.hasPermission()) return false
+    private suspend fun throughShell(context: Context): Boolean {
+        if (!ShellAccess.hasPermission()) return false
         val name = shellQuote(listener(context).flattenToString())
-        return RootAccess.runShellForOutput(
+        return ShellAccess.runShellForOutput(
             "cmd notification disallow_listener $name; sleep 0.4; cmd notification allow_listener $name; true"
         ).isSuccess
     }

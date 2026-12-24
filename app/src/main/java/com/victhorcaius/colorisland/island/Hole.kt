@@ -13,18 +13,18 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.RectF
 import android.hardware.display.DisplayManager
+import android.os.Build
 import android.view.Display
 import com.victhorcaius.colorisland.util.AppLogRecorder
-import com.victhorcaius.colorisland.util.RootAccess
+import com.victhorcaius.colorisland.util.ShellAccess
 import com.victhorcaius.colorisland.util.quietly
-import com.victhorcaius.colorisland.xposed.LinkContract
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /** The camera hole on the upright screen, in pixels of the resolution in use. */
 data class Hole(val centreX: Float, val centreY: Float, val size: Float) {
@@ -33,7 +33,7 @@ data class Hole(val centreX: Float, val centreY: Float, val size: Float) {
 
     companion object {
         /** ColorOS keeps the exact place here ("left,top:right,bottom"); its own island and status bar read it too. */
-        const val PROPERTY = LinkContract.HOLE_PROPERTY
+        const val PROPERTY = "ro.oplus.display.screenhole.positon"
 
         /** [text] is in pixels of the panel, [nativeWidth] wide; the screen may be running at a lower resolution. */
         fun fromProperty(text: String?, screenWidth: Int, nativeWidth: Int): Hole? {
@@ -76,17 +76,18 @@ object HoleFinder {
     private const val TAG = "HoleFinder"
     private const val STORE = "hole"
     private const val KEY = "place"
+    private const val MIDDLE = 0.2f
 
     private val _place = MutableStateFlow<String?>(null)
 
-    /** The property's text once known, from whoever could read it. */
+    /** The property's text once known, from whoever could read it. Only phones of one maker have it. */
     val place: StateFlow<String?> = _place
 
     fun restore(context: Context) {
         if (_place.value == null) _place.value = store(context).getString(KEY, null) ?: ownRead()
     }
 
-    /** The module read it inside system UI, or the root shell did. */
+    /** The shell has read it. */
     fun learn(context: Context, text: String?) {
         val clean = text?.trim().orEmpty()
         if (clean.isEmpty() || clean == _place.value || clean.split(',', ':').size < 4) return
@@ -95,11 +96,11 @@ object HoleFinder {
         AppLogRecorder.i(TAG, "hole $clean")
     }
 
-    /** Asks the root shell when nobody else has told yet. */
+    /** Asks the shell when nobody else has told yet. */
     suspend fun ask(context: Context) {
-        if (_place.value != null || !RootAccess.hasPermission()) return
+        if (_place.value != null || !ShellAccess.hasPermission()) return
         withContext(Dispatchers.IO) {
-            RootAccess.runShellForOutput("getprop ${Hole.PROPERTY}").onSuccess { learn(context, it) }
+            ShellAccess.runShellForOutput("getprop ${Hole.PROPERTY}").onSuccess { learn(context, it) }
         }
     }
 
@@ -107,15 +108,24 @@ object HoleFinder {
         val display = quietly { context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY) }
         val screenWidth = uprightWidth(context, display)
         Hole.fromProperty(place, screenWidth, nativeWidth(display) ?: screenWidth)?.let { return Found(it, Source.ColorOs) }
-        fromAndroid(display, screenWidth)?.let { return Found(it, Source.Cutout) }
+        // A lens in the corner is no place for an island: it goes to the middle then, as on a phone without one
+        fromAndroid(display, screenWidth)?.takeIf { abs(it.centreX - screenWidth / 2f) < screenWidth * MIDDLE }?.let { return Found(it, Source.Cutout) }
         val density = context.resources.displayMetrics.density
-        return Found(Hole(screenWidth / 2f, 24f * density, 20f * density), Source.Guess)
+        // Low enough for the capsule to have room above it
+        return Found(Hole(screenWidth / 2f, max(statusBar(context, density) / 2f, 18f * density), 20f * density), Source.Guess)
+    }
+
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    private fun statusBar(context: Context, density: Float): Float {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val height = if (id > 0) context.resources.getDimensionPixelSize(id).toFloat() else 0f
+        return height.coerceIn(24f * density, 60f * density)
     }
 
     private fun fromAndroid(display: Display?, screenWidth: Int): Hole? = quietly {
         val cutout = display?.cutout ?: return@quietly null
         val path = RectF()
-        cutout.cutoutPath?.computeBounds(path, true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) cutout.cutoutPath?.computeBounds(path, true)
         val box = cutout.boundingRects.filter { it.top <= 8 && !it.isEmpty }
             .minByOrNull { abs(it.exactCenterX() - screenWidth / 2f) } ?: return@quietly null
         val inside = RectF(box)

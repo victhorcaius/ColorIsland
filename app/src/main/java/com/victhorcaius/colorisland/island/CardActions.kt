@@ -16,25 +16,25 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
 import com.victhorcaius.colorisland.data.ColorIslandCommand
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.model.CallActionRole
-import com.victhorcaius.colorisland.util.CallHangUps
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.IslandNotificationAction
 import com.victhorcaius.colorisland.model.VoipCallDetector
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.ButtonPress
+import com.victhorcaius.colorisland.util.CallHangUps
 import com.victhorcaius.colorisland.util.HotspotStateMonitor
 import com.victhorcaius.colorisland.util.HotspotUtil
 import com.victhorcaius.colorisland.util.NotificationViewInspector
 import com.victhorcaius.colorisland.util.SilentActionGuard
 import com.victhorcaius.colorisland.util.TorchWatch
 import com.victhorcaius.colorisland.util.quietly
-import com.victhorcaius.colorisland.xposed.LinkContract
 import com.victhorcaius.colorisland.util.sendIntentWithOptions
 
 /** What the buttons on a card do. */
@@ -84,7 +84,7 @@ open class CardActions(private val context: Context, private val repository: INo
     fun chooseOutput(card: IslandNotification) {
         quietly {
             context.sendBroadcast(
-                Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage(LinkContract.SYSTEM_UI)
+                Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui")
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra("package_name", card.packageName)
             )
         }
@@ -100,7 +100,9 @@ open class CardActions(private val context: Context, private val repository: INo
         RemoteInput.setResultsSource(filled, RemoteInput.SOURCE_FREE_FORM_INPUT)
         val sent = quietly(false) {
             val options = ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            }
             intent.send(context, 0, filled, null, null, null, options.toBundle())
             true
         }
@@ -110,7 +112,9 @@ open class CardActions(private val context: Context, private val repository: INo
 
     open fun copy(code: String) {
         val clip = ClipData.newPlainText("code", code)
-        clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
