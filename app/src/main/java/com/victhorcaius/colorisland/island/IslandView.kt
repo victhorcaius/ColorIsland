@@ -169,6 +169,8 @@ class IslandLook(
     val bubbles: Int = 2,
     /** Covers turn while the music plays. */
     val spin: Boolean = true,
+    /** The black at the lens never goes away by itself, neither without an event nor while a card is open below it. */
+    val always: Boolean = false,
     /** Locked, and no text is to be seen. */
     val private: Boolean = false,
     val awake: Boolean = true,
@@ -203,6 +205,9 @@ internal class Blob(frame: IslandFrame) {
     val lit = Animatable(0f)
     val press = Animatable(0f)
 
+    /** A short bounce at the lens, 0 at rest. */
+    val beat = Animatable(0f)
+
     /** 0..1: how far the bubbles have come out of the capsule. */
     val right = Animatable(0f)
     val left = Animatable(0f)
@@ -221,8 +226,9 @@ internal class Blob(frame: IslandFrame) {
 
     fun extent(frame: IslandFrame): Extent {
         val give = 1f - 0.03f * press.value * clear.value
-        val w = width.value * give
-        val h = height.value * give
+        val bounce = 1f + 0.055f * beat.value * (1f - clear.value)
+        val w = width.value * give * bounce
+        val h = height.value * give * bounce
         val middle = top.value + height.value / 2f
         val x = centre(frame)
         return Extent(x - w / 2f, middle - h / 2f, x + w / 2f, middle + h / 2f, min(radius.value, min(w, h) / 2f))
@@ -248,6 +254,7 @@ private sealed interface Face {
     data object None : Face
     data class Dot(val key: String) : Face
     data class Capsule(val key: String) : Face
+    data object Plain : Face
     data class Card(val key: String, val brief: Boolean = false) : Face {
         /** The two sizes of a card are built apart from each other. */
         val body: String get() = if (brief) "$key brief" else key
@@ -259,6 +266,7 @@ private fun faceOf(scene: Scene): Face = when (scene.stage) {
     Stage.Hidden -> Face.None
     Stage.Dot -> Face.Dot(scene.behind.firstOrNull()?.key.orEmpty())
     Stage.Capsule -> Face.Capsule(scene.card?.key.orEmpty())
+    Stage.Plain -> Face.Plain
     Stage.Card -> Face.Card(scene.card?.key.orEmpty(), scene.brief)
     Stage.Unlock -> scene.unlock?.let { Face.Unlock(it.session, it.kind) } ?: Face.None
 }
@@ -328,7 +336,7 @@ internal fun IslandView(
     val beside = blob.resting
     LaunchedEffect(blob, goal?.width, face::class, beside, reachRight, reachLeft) {
         val covers = when {
-            face is Face.Card -> beside
+            face is Face.Card -> beside ?: if (look.always && frame.lens) frame.capsule() else null
             goal == null || face == Face.None -> null
             else -> goal.extent(frameNow).let { it.copy(left = it.left - reachLeft, right = it.right + reachRight) }
         }
@@ -340,6 +348,11 @@ internal fun IslandView(
     val pane = remember(glass, glass.blurs) { glass.pane() }
     val tint by animateColorAsState(cardTint(scene.card ?: scene.behind.firstOrNull()), tween(400), label = "tint")
     val trail = remember { Trail() }.also { it.step(face) }
+    val heart = (face as? Face.Capsule)?.key
+    LaunchedEffect(heart) {
+        // The size stays, so a small bounce tells that there is something else in it now
+        if (heart != null && (trail.before is Face.Capsule || trail.before == Face.Plain)) blob.bounce()
+    }
     val under = if (more.isEmpty()) 0 else moreHeight.intValue
     LaunchedEffect(blob, goal?.width, goal?.height, goal?.top, face::class, under, reachRight, reachLeft) {
         if (goal != null) aim(sceneNow, goal.extent(frameNow).let { it.copy(left = it.left - reachLeft, right = it.right + reachRight, bottom = it.bottom + under) })
@@ -366,9 +379,11 @@ internal fun IslandView(
                 Bubble(leftBubble, blob, blob.left, -1f, frame, slow)
             }
             else Brackets(blob, frame, scene.stage == Stage.Capsule && scene.others.isNotEmpty())
+            val ground = look.always && frame.lens && (scene.stage == Stage.Card || scene.stage == Stage.Capsule || scene.stage == Stage.Plain)
+            Ground(ground, scene.stage, frame, slow)
             Resting(blob, scene.others.firstOrNull().takeIf { scene.stage == Stage.Card && !scene.whole }, frame, look, slow)
             // What a tap would open, the first card and the ones below it
-            val away = scene.stage == Stage.Hidden || scene.stage == Stage.Dot
+            val away = scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Plain
             val next = if (scene.stage == Stage.Capsule) scene.card else scene.behind.firstOrNull()
             Ahead(next, bodies, frame, look, world, actions, slow, Modifier.onSizeChanged { size -> next?.let { sizes[Face.Card(it.key)] = size } })
             MoreCards(
@@ -543,6 +558,33 @@ private fun Brackets(blob: Blob, frame: IslandFrame, on: Boolean) {
 }
 
 private val Bracket = Color(0xEB444444)
+
+private fun IslandFrame.capsule() =
+    Extent(centreX - capsuleWidth / 2f, centreY - capsuleHeight / 2f, centreX + capsuleWidth / 2f, centreY + capsuleHeight / 2f, capsuleHeight / 2f)
+
+/**
+ * The black at the lens that is always there. Everything comes out of it and goes back into it, and it keeps its place and size
+ * meanwhile. It lies below the moving shape, so nobody sees it come: only when a card opens out of the bare lens it grows.
+ */
+@Composable
+private fun Ground(there: Boolean, stage: Stage, frame: IslandFrame, slow: Float) {
+    val grown = remember { Animatable(0f) }
+    LaunchedEffect(there) {
+        if (!there) return@LaunchedEffect grown.snapTo(0f)
+        val ms = (320 * slow).roundToInt().coerceAtLeast(1)
+        if (stage == Stage.Card) grown.animateTo(1f, tween(ms, ms / 2, Flow)) else {
+            delay(ms.toLong())
+            grown.snapTo(1f)
+        }
+    }
+    Canvas(Modifier.fillMaxSize()) {
+        val p = grown.value
+        if (p <= 0f) return@Canvas
+        val w = frame.hole.size + (frame.capsuleWidth - frame.hole.size) * p
+        val h = frame.hole.size + (frame.capsuleHeight - frame.hole.size) * p
+        drawRoundRect(Ink.Body, Offset(frame.centreX - w / 2f, frame.centreY - h / 2f), Size(w, h), CornerRadius(h / 2f))
+    }
+}
 
 /** A card has opened by itself: what the other apps were showing stays at the lens meanwhile. */
 @Composable
@@ -827,6 +869,7 @@ private fun faceStage(face: Face): Stage = when (face) {
     Face.None -> Stage.Hidden
     is Face.Dot -> Stage.Dot
     is Face.Capsule -> Stage.Capsule
+    Face.Plain -> Stage.Plain
     is Face.Card -> Stage.Card
     is Face.Unlock -> Stage.Unlock
 }
@@ -841,7 +884,7 @@ internal fun touchArea(scene: Scene, goal: Extent?, f: IslandFrame): Extent? {
     return when (scene.stage) {
         Stage.Unlock -> Extent(0f, 0f, 0f, 0f, 0f)
         Stage.Card -> goal?.copy(bottom = goal.bottom + 2f * d)
-        Stage.Capsule -> goal?.copy(left = goal.left - 12f * d, top = 0f, right = goal.right + 12f * d, bottom = goal.bottom + 7f * d)
+        Stage.Capsule, Stage.Plain -> goal?.copy(left = goal.left - 12f * d, top = 0f, right = goal.right + 12f * d, bottom = goal.bottom + 7f * d)
         Stage.Dot -> lens(22f)
         Stage.Hidden -> if (scene.waiting) lens(30f) else Extent(0f, 0f, 0f, 0f, 0f)
     }
@@ -854,9 +897,7 @@ private fun goalOf(scene: Scene, face: Face, frame: IslandFrame, size: IntSize?)
         Face.None -> Goal(frame.restSize, frame.restSize, frame.restTop, frame.restSize / 2f)
         is Face.Dot -> round(frame.hole.size)
         is Face.Unlock -> frame.scanTile().let { Goal(it.width, it.height, frame.capsuleTop, frame.scanRadius()) }
-        is Face.Capsule -> size?.let {
-            Goal(it.width.toFloat(), frame.capsuleHeight, frame.centreY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
-        }
+        is Face.Capsule, Face.Plain -> Goal(frame.capsuleWidth, frame.capsuleHeight, frame.centreY - frame.capsuleHeight / 2f, frame.capsuleHeight / 2f)
         is Face.Card -> size?.let { Goal(frame.cardWidth, it.height.toFloat(), frame.cardTop, frame.cardRadius, card = true) }
     }.takeIf { scene.stage == faceStage(face) }
 }
@@ -879,6 +920,11 @@ private suspend fun Blob.unfold(goal: Goal, from: Float, stiffness: Float) = cor
     launch { height.animateTo(goal.height, spec) }
     launch { top.animateTo(goal.top, spec) }
     launch { radius.animateTo(goal.radius, spec) }
+}
+
+private suspend fun Blob.bounce() {
+    beat.animateTo(1f, tween(120, easing = FastOutSlowInEasing))
+    beat.animateTo(0f, spring(0.42f, 420f))
 }
 
 private suspend fun Blob.go(w: Float, h: Float, t: Float, r: Float, ms: Int, ease: Easing, easeTop: Easing = ease) = coroutineScope {
@@ -928,12 +974,12 @@ private suspend fun Blob.moveTo(goal: Goal, face: Face, speed: AnimationSpeed, f
                 )
                 go(goal.width, goal.height, goal.top, goal.radius, ms(300), Flow)
             }
-            is Face.Capsule -> {
+            is Face.Capsule, Face.Plain -> {
                 if (from == Stage.Card) {
                     go(min(80f * frame.density, goal.width), goal.height, goal.top, goal.radius, ms(330), Middle, Return)
                     go(goal.width + extra * 0.7f, goal.height, goal.top, goal.radius, ms(220), Flow)
                     go(goal.width, goal.height, goal.top, goal.radius, ms(420), Flow)
-                } else if (from == Stage.Capsule || from == Stage.Dot) {
+                } else if (from == Stage.Capsule || from == Stage.Plain || from == Stage.Dot) {
                     go(goal.width, goal.height, goal.top, goal.radius, ms(320), Flow)
                 } else {
                     go(goal.width + extra, goal.height, goal.top, goal.radius, ms(300), Flow)
@@ -972,15 +1018,12 @@ private fun FaceContent(
     // What is on its way out keeps showing the event it was about
     val card = remember(shown) { Held() }.of(scene, shown)
     when (shown) {
-        Face.None -> Unit
+        Face.None, Face.Plain -> Unit
         is Face.Dot -> scene.behind.firstOrNull()?.let {
             DotFace(it, with(LocalDensity.current) { frame.hole.size.toDp() }, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
         }
         is Face.Capsule -> if (card != null) {
-            // On its way out it keeps the width it had
-            val tight = remember(shown) { BooleanArray(1) }
-            if (faceOf(scene) == shown) tight[0] = look.bubbles > 1 && scene.leftBubble != null && scene.rightBubble != null
-            CapsuleFace(card, remember(frame, tight[0]) { frame.copy(tight = tight[0]) }, look.private, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
+            CapsuleFace(card, frame, look.private, Modifier.centredAt(frame.centreX, frame.centreY).then(measured))
         }
         is Face.Card -> if (card != null) {
             val body = bodies.of(shown.body)
@@ -1102,7 +1145,7 @@ private fun Modifier.islandGestures(
         when (way) {
             Way.None -> if (!taken && !last.isConsumed && moved.getDistance() <= slop) when (stage) {
                 Stage.Card -> scene().card?.let(world::openApp)
-                Stage.Hidden, Stage.Dot, Stage.Capsule -> {
+                Stage.Hidden, Stage.Dot, Stage.Capsule, Stage.Plain -> {
                     val e = blob.extent(at)
                     val room = at.bubbleGap * 0.4f
                     val second = when {
@@ -1114,6 +1157,10 @@ private fun Modifier.islandGestures(
                     if (second != null) {
                         world.buzz(HapticKind.Swipe)
                         world.choose(second)
+                    } else if (stage == Stage.Plain && !scene().waiting) {
+                        // There is nothing to open, but it has felt the finger
+                        world.buzz(HapticKind.Swipe)
+                        scope.launch { blob.bounce() }
                     } else {
                         if (scene().stage != Stage.Hidden || scene().waiting) world.buzz(HapticKind.Expand)
                         world.tap()
@@ -1132,7 +1179,7 @@ private fun Modifier.islandGestures(
                 if (stage == Stage.Card) world.close() else world.hide()
             }
             Way.Down -> if (moved.y > 14f * density || speed.y > fast) {
-                if (stage == Stage.Capsule) {
+                if (stage == Stage.Capsule || stage == Stage.Plain && scene().waiting) {
                     world.buzz(HapticKind.Expand)
                     world.tap()
                 } else if (stage == Stage.Card) {

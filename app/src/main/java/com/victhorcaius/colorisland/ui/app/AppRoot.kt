@@ -237,7 +237,7 @@ internal fun statusText(context: Context, gate: Gate, settings: ColorIslandSetti
     appendLine("Notifications: ${ListenerCare.path.value}")
     appendLine("Hole: ${HoleFinder.place.value ?: "-"} -> ${found.hole} (${found.source}), density ${context.resources.displayMetrics.density}")
     if (settings != null) appendLine(
-        "Island: x ${settings.islandX}, y ${settings.islandY}, ${settings.islandSize}%, auto-hide ${if (settings.idleTimeoutNever) "off" else "${settings.idleTimeoutMs} ms"}"
+        "Island: x ${settings.islandX}, y ${settings.islandY}, ${settings.islandWidth} x ${settings.islandHeight}, always ${settings.alwaysThere}, auto-hide ${if (settings.idleTimeoutNever) "off" else "${settings.idleTimeoutMs} ms"}"
     )
     append("Build ${context.packageName} ${Build.VERSION.SECURITY_PATCH}")
     LastCrash.read(context)?.let { append("\nLast crash: $it") }

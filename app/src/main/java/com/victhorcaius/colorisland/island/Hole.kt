@@ -151,34 +151,30 @@ data class IslandFrame(
     val screenWidth: Float,
     val density: Float,
     val hole: Hole,
-    /** 1 = as wide as ColorOS draws its own capsule. */
-    val scale: Float = 1f,
+    /** What the user has set for the capsule, dp. ColorOS draws its own 104 to 167 wide and 30 high. */
+    val wide: Float = 140f,
+    val high: Float = 30f,
     /** Height of the status bar, 0 when it is not known. */
     val statusBar: Float = 0f,
     /** False on a screen that lies on its side: the camera is elsewhere then, and [hole] only the middle of the status bar. */
     val lens: Boolean = true,
     /** A card is never wider than on the upright screen. */
-    val cardRoom: Float = screenWidth,
-    /** There is a bubble on either side: the capsule draws in, so that clock and battery keep their room. */
-    val tight: Boolean = false
+    val cardRoom: Float = screenWidth
 ) {
     val centreX: Float get() = hole.centreX
     val centreY: Float get() = hole.centreY
 
     /** Always taller than the hole, so that the black runs around the whole lens. */
-    val capsuleHeight: Float = if (lens) max(30f * density * scale, hole.size + 4f * density) else hole.size
+    val capsuleHeight: Float = if (lens) max(high * density, hole.size + 2f * density) else hole.size
 
     /** Room the lens takes in the middle of the capsule. */
     val lensGap: Float = if (lens) hole.size + 8f * density else 14f * density
 
-    /** ColorOS gives its capsule three widths, the widest 167 dp: a changing figure inside does not make it twitch. */
-    val widths: List<Float> = (if (lens) listOf(104f, 136f, 167f) else listOf(76f, 104f, 136f, 167f))
-        .map { min(min(it, if (tight) 148f else it) * density * scale, screenWidth * 0.62f) }
+    /** The same for everything that is ever in it, so that it stands still while its contents come and go. */
+    val capsuleWidth: Float = min(max(wide * density, capsuleHeight), screenWidth * 0.8f)
 
-    /** Room on either side of the lens at the widest. */
-    val sideLimit: Float = max((widths.last() - lensGap) / 2f, 0f)
-
-    fun widthFor(needed: Float): Float = widths.firstOrNull { it >= needed } ?: widths.last()
+    /** Room on either side of the lens. */
+    val sideLimit: Float = max((capsuleWidth - lensGap) / 2f, 0f)
 
     /** On its side a screen is low: everything on a card is a little smaller, so that more of them fit in. */
     val cardScale: Float get() = if (lens) 1f else 0.86f
@@ -200,22 +196,21 @@ data class IslandFrame(
          * The screen lies on its side: everything is around the middle of the status bar, [bar] high. The capsule is as high
          * as fits in there, and so is the round picture it folds up into.
          */
-        fun sideways(screenWidth: Float, density: Float, bar: Float, sizePercent: Int, upright: Float): IslandFrame {
-            val scale = sizePercent / 100f
-            val height = min(28f * density * scale, max(bar - 3f * density, 20f * density))
+        fun sideways(screenWidth: Float, density: Float, bar: Float, wide: Int, high: Int, upright: Float): IslandFrame {
+            val height = min((high - 2f) * density, max(bar - 3f * density, 20f * density))
             return IslandFrame(
-                screenWidth, density, Hole(screenWidth / 2f, max(bar / 2f, height / 2f + 1.5f * density), height), scale, bar,
+                screenWidth, density, Hole(screenWidth / 2f, max(bar / 2f, height / 2f + 1.5f * density), height), wide.toFloat(), high.toFloat(), bar,
                 lens = false, cardRoom = upright
             )
         }
 
         fun of(
-            screenWidth: Float, density: Float, found: Hole, offsetXDp: Float, offsetYDp: Float, sizePercent: Int, statusBar: Float = 0f
+            screenWidth: Float, density: Float, found: Hole, offsetXDp: Float, offsetYDp: Float, wide: Int, high: Int, statusBar: Float = 0f
         ) =
             IslandFrame(
                 screenWidth, density,
                 found.copy(centreX = found.centreX + offsetXDp * density, centreY = found.centreY + offsetYDp * density),
-                sizePercent / 100f, statusBar
+                wide.toFloat(), high.toFloat(), statusBar
             )
     }
 }

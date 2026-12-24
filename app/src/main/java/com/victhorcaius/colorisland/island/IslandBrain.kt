@@ -30,6 +30,9 @@ enum class Stage {
     /** Put away on a screen that lies on its side, where no camera hides it: a small round picture is left. */
     Dot,
     Capsule,
+
+    /** Nothing is going on, or it is put away for now, and still the island is there: the capsule, plain black. */
+    Plain,
     Card,
 
     /** The phone looks for a face, or a finger has just been read. */
@@ -58,9 +61,11 @@ data class Scene(
     val turn: Int = 0,
     /** Put away behind the hole: what a tap or a swipe there brings back, the one that would show first at the beginning. */
     val behind: List<IslandNotification> = emptyList(),
+    /** The plain island is put away behind the hole. */
+    val bare: Boolean = false,
     val unlock: UnlockScan.State? = null
 ) {
-    val waiting: Boolean get() = behind.isNotEmpty()
+    val waiting: Boolean get() = behind.isNotEmpty() || bare
 }
 
 /** What a swipe to the side has led to. */
@@ -77,7 +82,9 @@ data class BrainRules(
      */
     val bubbles: Int = 2,
     /** Who has the middle before others; whatever is not in here comes last and all alike. */
-    val middle: List<MiddleKind> = MiddleKind.DEFAULT
+    val middle: List<MiddleKind> = MiddleKind.DEFAULT,
+    /** Without anything to show it stays as [Stage.Plain], upright at least. */
+    val always: Boolean = false
 )
 
 /**
@@ -110,6 +117,9 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     private val away = HashSet<String>()
     /** The user has sent the island away, not the timer. */
     private var sentAway = false
+
+    /** The same for the plain island. The next news brings it back. */
+    private var plainAway = false
     private var focus: String? = null
 
     /**
@@ -174,6 +184,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
             if (old != null && !isNews(old, card)) continue
             away.remove(card.key)
             if (card.mode == IslandMode.Music) sentAway = false
+            plainAway = false
             if (old != null && card.group == opened) opened = null
             // What matters most has the middle, all other news stands beside it; nobody pushes a call or an open card aside
             if (known) if (goesBeside(card)) moveBeside(card.group) else if (mayTakeOver(card)) focus = card.key
@@ -282,21 +293,29 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     fun tap() {
         when (_scene.value.stage) {
             Stage.Capsule -> openNow()
-            Stage.Hidden, Stage.Dot -> if (away.isNotEmpty() && !covered && !aside) {
+            Stage.Hidden, Stage.Dot, Stage.Plain -> if (away.isNotEmpty() && !covered && !aside) {
                 bringBack()
                 openNow()
-            }
+            } else reveal()
             else -> Unit
         }
     }
 
     /**
      * A swipe along the strip, [way] is 1 when the finger went left and -1 when it went right. Back again leads to the one
-     * before. Beyond the last one on either side everything goes behind the lens, and a swipe there brings it back.
+     * before. Beyond the last one on either side everything goes behind the lens, and a swipe there brings it back. So does
+     * the plain island when nothing else is there.
      */
     fun swipe(way: Int): Swiped {
         if (covered || aside || typing || unlock != null) return Swiped.Nowhere
-        val now = current() ?: return if (reveal()) Swiped.Back else Swiped.Nowhere
+        val now = current() ?: return when {
+            reveal() -> Swiped.Back
+            _scene.value.stage == Stage.Plain -> {
+                hide()
+                Swiped.Away
+            }
+            else -> Swiped.Nowhere
+        }
         val groups = groups()
         val next = groups.getOrNull(groups.indexOfFirst { it.first().group == now.group } + way)
         if (next == null) {
@@ -316,7 +335,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
 
     /** Everything that waits behind the lens is there again, beginning with what was seen last. */
     fun reveal(): Boolean {
-        if (away.isEmpty() || covered) return false
+        if (away.isEmpty() && !_scene.value.bare || covered) return false
         bringBack()
         publish()
         restartTimers()
@@ -357,6 +376,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
         cards.filterNot { it.mustStay() }.forEach { away += it.key }
         focus = null
         sentAway = true
+        plainAway = true
         turn = 0
         publish()
         restartTimers()
@@ -412,6 +432,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     private fun bringBack() {
         away.clear()
         sentAway = false
+        plainAway = false
         settled = null
         val first = firstOf(cards)
         focus = first?.key
@@ -541,8 +562,12 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
             else -> {
                 val waiting = cards.filter { it.key in away }
                 val first = firstOf(waiting)
-                if (first == null) Scene(Stage.Hidden)
-                else Scene(if (rules.dot) Stage.Dot else Stage.Hidden, behind = listOf(first) + othersThan(first, waiting))
+                val behind = if (first == null) emptyList() else listOf(first) + othersThan(first, waiting)
+                when {
+                    // On its side there is no lens in the middle that it could be around
+                    rules.always && !rules.dot -> if (plainAway) Scene(Stage.Hidden, behind = behind, bare = true) else Scene(Stage.Plain, behind = behind)
+                    else -> Scene(if (first != null && rules.dot) Stage.Dot else Stage.Hidden, behind = behind)
+                }
             }
         }
         _scene.value = if (covered || aside || sentAway || unlock != null) seen else seen.copy(song = song())

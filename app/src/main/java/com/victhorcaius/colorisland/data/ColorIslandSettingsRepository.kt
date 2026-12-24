@@ -45,7 +45,11 @@ internal object Keys {
     val Enabled = booleanPreferencesKey("enabled")
     val IslandX = floatPreferencesKey("island_x")
     val IslandY = floatPreferencesKey("island_y")
+    /** Up to 1.7 there was one size for both, in percent. */
     val IslandSize = intPreferencesKey("island_size")
+    val IslandWidth = intPreferencesKey("island_width")
+    val IslandHeight = intPreferencesKey("island_height")
+    val AlwaysThere = booleanPreferencesKey("always_there")
     val IdleTimeoutNever = booleanPreferencesKey("idle_timeout_never")
     val IdleTimeoutMs = intPreferencesKey("idle_timeout_ms")
     val Speed = stringPreferencesKey("anim_speed_portrait")
@@ -82,7 +86,9 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         enabled = p[Keys.Enabled] ?: d.enabled,
         islandX = (p[Keys.IslandX] ?: d.islandX).coerceIn(ColorIslandSettings.MOVE_X),
         islandY = (p[Keys.IslandY] ?: d.islandY).coerceIn(ColorIslandSettings.MOVE_Y),
-        islandSize = (p[Keys.IslandSize] ?: d.islandSize).coerceIn(ColorIslandSettings.SIZE),
+        islandWidth = (p[Keys.IslandWidth] ?: (d.islandWidth * (p[Keys.IslandSize] ?: 100) / 100)).coerceIn(ColorIslandSettings.WIDTH),
+        islandHeight = (p[Keys.IslandHeight] ?: (d.islandHeight * (p[Keys.IslandSize] ?: 100) / 100)).coerceIn(ColorIslandSettings.HEIGHT),
+        alwaysThere = p[Keys.AlwaysThere] ?: d.alwaysThere,
         idleTimeoutNever = p[Keys.IdleTimeoutNever] ?: d.idleTimeoutNever,
         idleTimeoutMs = (p[Keys.IdleTimeoutMs] ?: d.idleTimeoutMs)
             .coerceIn(ColorIslandSettings.MIN_IDLE_TIMEOUT_MS, ColorIslandSettings.MAX_IDLE_TIMEOUT_MS),
@@ -117,7 +123,10 @@ internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
     p[Keys.Enabled] = s.enabled
     p[Keys.IslandX] = s.islandX
     p[Keys.IslandY] = s.islandY
-    p[Keys.IslandSize] = s.islandSize
+    p.remove(Keys.IslandSize)
+    p[Keys.IslandWidth] = s.islandWidth
+    p[Keys.IslandHeight] = s.islandHeight
+    p[Keys.AlwaysThere] = s.alwaysThere
     p[Keys.IdleTimeoutNever] = s.idleTimeoutNever
     p[Keys.IdleTimeoutMs] = s.idleTimeoutMs
     p[Keys.Speed] = s.animSpeedPortrait

@@ -680,4 +680,67 @@ class IslandBrainTest {
             }
         }
     }
+
+    // ---- the plain island that is always there
+
+    private val always = BrainRules(autoHide = false, always = true)
+
+    @Test
+    fun `without an event the plain island is there and comes back after each one`() = brain(always) { b ->
+        assertEquals(Stage.Plain, b.stage)
+        pass(3_600_000L)
+        assertEquals("nothing takes it away", Stage.Plain, b.stage)
+        b.tap()
+        assertEquals("there is nothing to open", Stage.Plain, b.stage)
+        b.show(listOf(card("chat")))
+        assertEquals(Stage.Capsule, b.stage)
+        b.show(emptyList())
+        assertEquals(Stage.Plain, b.stage)
+        b.cover(true)
+        assertEquals("a film fills the screen", Stage.Hidden, b.stage)
+        assertFalse(b.scene.value.waiting)
+        b.cover(false)
+        assertEquals(Stage.Plain, b.stage)
+    }
+
+    @Test
+    fun `a swipe puts the plain island away and another one brings it back`() = brain(always) { b ->
+        assertEquals(Swiped.Away, b.swipe(1))
+        assertEquals(Stage.Hidden, b.stage)
+        assertTrue("the lens takes a touch", b.scene.value.waiting)
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals(Stage.Plain, b.stage)
+        b.hide()
+        b.tap()
+        assertEquals("a tap does as well", Stage.Plain, b.stage)
+        b.hide()
+        b.show(listOf(card("chat")))
+        b.show(emptyList())
+        assertEquals("news brings it back for good", Stage.Plain, b.stage)
+        b.show(listOf(card("mail")))
+        assertEquals(Swiped.Away, b.swipe(1))
+        assertEquals("swiped away with an event everything goes", Stage.Hidden, b.stage)
+        b.show(emptyList())
+        assertEquals("and stays away", Stage.Hidden, b.stage)
+    }
+
+    @Test
+    fun `with auto-hide the event goes and the plain island stays`() = brain(BrainRules(hideAfterMs = 3_000L, always = true)) { b ->
+        b.show(listOf(song))
+        pass(3_100L)
+        assertEquals(Stage.Plain, b.stage)
+        assertEquals("song", b.scene.value.behind.single().key)
+        b.tap()
+        assertEquals("a tap opens it again", Stage.Card, b.stage)
+        assertEquals("song", b.key)
+    }
+
+    @Test
+    fun `on its side there is no plain island`() = brain(always.copy(dot = true)) { b ->
+        assertEquals(Stage.Hidden, b.stage)
+        assertFalse(b.scene.value.waiting)
+        b.show(listOf(song))
+        b.hide()
+        assertEquals(Stage.Dot, b.stage)
+    }
 }

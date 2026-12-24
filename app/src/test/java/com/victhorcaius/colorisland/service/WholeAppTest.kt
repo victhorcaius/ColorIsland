@@ -93,7 +93,7 @@ class WholeAppTest {
     fun `the overlay comes up, shows an event and leaves with the switch`() {
         val settings = ColorIslandRepositories.settingsRepository(app)
         val cards = ColorIslandRepositories.notificationRepository(app)
-        runBlocking { settings.change { it.copy(enabled = true, idleTimeoutNever = true) } }
+        runBlocking { settings.change { it.copy(enabled = true, idleTimeoutNever = true, alwaysThere = false) } }
         val service = Robolectric.buildService(ColorIslandOverlayService::class.java).create()
         pass(4_000) { island() != null }
         val view = island()

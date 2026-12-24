@@ -53,13 +53,15 @@ class SettingsStoreTest {
         )
         assertEquals(ColorIslandSettings.MOVE_X.endInclusive, s.islandX)
         assertEquals(ColorIslandSettings.MOVE_Y.start, s.islandY)
-        assertEquals(ColorIslandSettings.SIZE.first, s.islandSize)
+        assertEquals("the one size there was up to 1.7", ColorIslandSettings.WIDTH.first to ColorIslandSettings.HEIGHT.first, s.islandWidth to s.islandHeight)
+        val larger = readSettings(preferencesOf(intPreferencesKey("island_size") to 120))
+        assertEquals(168 to 36, larger.islandWidth to larger.islandHeight)
     }
 
     @Test
     fun `everything that is written comes back the same`() {
         val changed = ColorIslandSettings(
-            enabled = true, islandX = 3.5f, islandY = -2f, islandSize = 112, idleTimeoutNever = true, idleTimeoutMs = 9_000,
+            enabled = true, islandX = 3.5f, islandY = -2f, islandWidth = 171, islandHeight = 27, alwaysThere = false, idleTimeoutNever = true, idleTimeoutMs = 9_000,
             animSpeedPortrait = "snappy", hapticStrength = "off", disabledEvents = setOf("music"), disabledNotificationPackages = setOf("a.b"),
             autoExpandOnNotification = false, dnd = DndChoice.Off, showMusicLyrics = false, bubbles = 1,
             middle = listOf(MiddleKind.Message, MiddleKind.Music), spinCover = false, showOnLockScreen = false, hideAllOnLockScreen = true,

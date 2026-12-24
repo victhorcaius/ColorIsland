@@ -9,6 +9,7 @@
 
 package com.victhorcaius.colorisland.island
 
+import com.victhorcaius.colorisland.data.ColorIslandSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,27 +49,34 @@ class HoleTest {
 
     @Test
     fun `the black runs around the whole lens at every size`() {
-        for (percent in listOf(70, 100, 130)) {
-            val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, percent)
-            assertTrue(f.capsuleHeight >= 78f + 2 * 4f)
+        for (high in ColorIslandSettings.HEIGHT) {
+            val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, 140, high)
+            assertTrue(f.capsuleHeight >= 78f + 2 * 3f)
             assertEquals("centred on the lens", 628f, f.centreX, 0f)
-            assertTrue(f.widths.zipWithNext().all { (a, b) -> a < b })
         }
-        val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, 100)
-        assertEquals("the widest ColorOS draws", 167f * 3f, f.widths.last(), 0.01f)
+    }
+
+    @Test
+    fun `width and height are what the user has set, each for itself`() {
+        for (wide in listOf(90, 140, 240)) for (high in listOf(30, 44)) {
+            val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 0f, 0f, wide, high)
+            assertEquals(wide * 3f, f.capsuleWidth, 0.01f)
+            assertEquals(high * 3f, f.capsuleHeight, 0.01f)
+            assertTrue("a sign has room beside the lens", f.sideLimit >= 24f * 3f)
+        }
     }
 
     @Test
     fun `the user moves it in steps of half a dp`() {
-        val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 1.5f, -2f, 100)
+        val f = IslandFrame.of(1256f, 3f, Hole(628f, 90f, 78f), 1.5f, -2f, 140, 30)
         assertEquals(632.5f, f.centreX, 0.01f)
         assertEquals(84f, f.centreY, 0.01f)
     }
 
     @Test
     fun `on its side the island sits in the middle of the status bar`() {
-        for (bar in listOf(72f, 90f, 120f)) for (percent in listOf(70, 100, 130)) {
-            val f = IslandFrame.sideways(2760f, 3f, bar, percent, 1256f)
+        for (bar in listOf(72f, 90f, 120f)) for (high in listOf(24, 30, 44)) {
+            val f = IslandFrame.sideways(2760f, 3f, bar, 140, high, 1256f)
             assertEquals(1380f, f.centreX, 0f)
             assertTrue("inside the bar", f.capsuleHeight <= bar && f.centreY - f.capsuleHeight / 2f >= 0f)
             assertEquals("a card is a little smaller than upright", (1256f - 96f) * f.cardScale, f.cardWidth, 0.01f)

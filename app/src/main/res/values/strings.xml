@@ -86,7 +86,7 @@
     <string name="sample_timer">04:59</string>
     <string name="sample_battery">82%</string>
     <string name="sample_name">Anna</string>
-    <string name="hide_title">Auto-hide</string>
+    <string name="hide_title">When idle</string>
     <string name="hide_auto">Hide the island by itself</string>
     <string name="hide_auto_note">When off, the island never leaves by itself. Only flashes such as a changed ring mode still last a few seconds.</string>
     <string name="hide_after">Hide after</string>
@@ -176,7 +176,6 @@
     <string name="place_guess">The camera position could not be read, this is a guess. Drag to put it on the camera.</string>
     <string name="place_x">Sideways</string>
     <string name="place_y">Up and down</string>
-    <string name="place_size">Size</string>
     <string name="place_reset">Back to default</string>
     <string name="state_listener">Receiving notifications</string>
     <string name="state_listener_direct">Directly from Android</string>
@@ -232,7 +231,7 @@
     <string name="demo_hint_bar">The status bar is gone. Swipe down from the upper edge to bring it back</string>
     <string name="demo_hint_film">In full screen. Swipe down from the upper edge to leave it</string>
     <string name="demo_hint_dnd">Do Not Disturb is on, so the island is off</string>
-    <string name="demo_hint_adjust">Drag the island to move it, the knob below for its size, the two dots for the icons. X %1$s, Y %2$s, size %3$d%%, clock %4$d, battery %5$d</string>
+    <string name="demo_hint_adjust">Drag the island to move it. The knob below: sideways for the width, up and down for the height. The two dots are for the icons. X %1$s, Y %2$s, size %3$d x %4$d, clock %5$d, battery %6$d</string>
     <string name="demo_shade">Notification shade</string>
     <string name="demo_shade_note">%1$d things going on. Tap to close.</string>
     <string name="bubble_none">None</string>
@@ -276,4 +275,9 @@
     <string name="lyric_strip_note">Always there while music plays, lit up word by word. Only for songs whose lyrics are found.</string>
     <string name="lyric_one">One line</string>
     <string name="lyric_two">With the next line</string>
+    <string name="place_width">Width</string>
+    <string name="place_height">Height</string>
+    <string name="always_there">Always show the island</string>
+    <string name="always_there_note">With nothing going on it is a plain black shape around the camera. Swipe sideways to put it away and again to bring it back.</string>
+    <string name="hide_auto_plain">What is on the island goes after this time and the black shape stays. Tap it to look again.</string>
 </resources>

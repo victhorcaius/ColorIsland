@@ -86,7 +86,7 @@
     <string name="sample_timer">04:59</string>
     <string name="sample_battery">82%</string>
     <string name="sample_name">Minh Anh</string>
-    <string name="hide_title">Tự động ẩn</string>
+    <string name="hide_title">Khi rảnh</string>
     <string name="hide_auto">Tự động ẩn đảo</string>
     <string name="hide_auto_note">Tắt thì đảo không bao giờ tự đi. Chỉ tin chớp nhoáng như đổi chế độ chuông là vẫn hiện vài giây.</string>
     <string name="hide_after">Ẩn sau</string>
@@ -176,7 +176,6 @@
     <string name="place_guess">Chưa đọc được vị trí camera, đang ước lượng. Kéo để đặt đúng vào camera.</string>
     <string name="place_x">Ngang</string>
     <string name="place_y">Dọc</string>
-    <string name="place_size">Kích thước</string>
     <string name="place_reset">Về mặc định</string>
     <string name="state_listener">Nhận thông báo</string>
     <string name="state_listener_direct">Đang nhận trực tiếp từ Android</string>
@@ -232,7 +231,7 @@
     <string name="demo_hint_bar">Thanh trạng thái đã ẩn. Vuốt từ mép trên xuống để hiện lại</string>
     <string name="demo_hint_film">Đang xem toàn màn hình. Vuốt từ mép trên xuống để thoát</string>
     <string name="demo_hint_dnd">Đang bật Không làm phiền nên đảo tạm tắt</string>
-    <string name="demo_hint_adjust">Kéo đảo để dời, nút dưới để đổi cỡ, hai chấm để chỉnh vùng ẩn. Ngang %1$s, dọc %2$s, cỡ %3$d%%, bên giờ %4$d, bên pin %5$d</string>
+    <string name="demo_hint_adjust">Kéo đảo để dời. Nút dưới: kéo ngang đổi chiều rộng, kéo dọc đổi chiều cao. Hai chấm chỉnh vùng ẩn. Ngang %1$s, dọc %2$s, cỡ %3$d x %4$d, bên giờ %5$d, bên pin %6$d</string>
     <string name="demo_shade">Ngăn thông báo</string>
     <string name="demo_shade_note">%1$d việc đang chạy. Chạm để đóng.</string>
     <string name="bubble_none">Tắt</string>
@@ -276,4 +275,9 @@
     <string name="lyric_strip_note">Luôn hiện khi nhạc phát, tô sáng theo lời hát. Chỉ có với bài tìm được lời.</string>
     <string name="lyric_one">Một dòng</string>
     <string name="lyric_two">Kèm dòng sau</string>
+    <string name="place_width">Chiều rộng</string>
+    <string name="place_height">Chiều cao</string>
+    <string name="always_there">Luôn hiện đảo</string>
+    <string name="always_there_note">Không có thông báo thì đảo là viên đen quanh camera. Vuốt ngang để cất, vuốt lại để lấy ra.</string>
+    <string name="hide_auto_plain">Hết giờ thì nội dung thu lại, còn viên đen ở lại. Chạm vào đó để xem.</string>
 </resources>

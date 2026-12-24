@@ -64,7 +64,6 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.model.TransferState
 import com.victhorcaius.colorisland.model.say
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** The sign and colour an event is known by. */
@@ -125,8 +124,7 @@ internal fun percentOf(card: IslandNotification): Int? =
     if (card.progressMax > 0) (card.progress * 100f / card.progressMax).roundToInt().coerceIn(0, 100) else null
 
 /**
- * The capsule as ColorOS builds it: a sign on the left of the lens, a word or a figure on the right. Both sides are
- * always equally wide, so the capsule sits even around the camera.
+ * The capsule as ColorOS builds it: a sign on the left of the lens, a word or a figure on the right.
  */
 @Composable
 internal fun CapsuleFace(card: IslandNotification, frame: IslandFrame, private: Boolean, modifier: Modifier = Modifier) {
@@ -228,7 +226,7 @@ private fun RightValue(card: IslandNotification, sign: Sign, icon: Dp, private: 
     }
 }
 
-/** [left] and [right] of the lens, each side as wide as the wider of the two needs, within the limit. */
+/** [left] and [right] of the lens, at the two ends of a capsule that is always equally wide. */
 @Composable
 private fun AroundLens(
     frame: IslandFrame,
@@ -240,7 +238,7 @@ private fun AroundLens(
     val limit = Constraints(maxWidth = frame.sideLimit.roundToInt(), maxHeight = height)
     val a = parts[0].measure(limit)
     val b = parts[1].measure(limit)
-    val width = frame.widthFor(max(a.width, b.width) * 2 + frame.lensGap).roundToInt()
+    val width = frame.capsuleWidth.roundToInt()
     layout(width, height) {
         a.place(0, (height - a.height) / 2)
         b.place(width - b.width, (height - b.height) / 2)

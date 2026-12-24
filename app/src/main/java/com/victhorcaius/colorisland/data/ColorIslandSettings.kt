@@ -24,8 +24,11 @@ data class ColorIslandSettings(
     /** Moves the island away from the place that was found for it, dp. */
     val islandX: Float = 0f,
     val islandY: Float = 0f,
-    /** 100 = the size ColorOS gives its own. */
-    val islandSize: Int = 100,
+    /** The one size it has at the camera, whatever is in it, dp. */
+    val islandWidth: Int = 140,
+    val islandHeight: Int = 30,
+    /** With nothing going on it stays as a plain black shape around the camera. */
+    val alwaysThere: Boolean = true,
     /** Auto-hide is off: nothing leaves the island by itself. */
     val idleTimeoutNever: Boolean = false,
     val idleTimeoutMs: Int = 5_000,
@@ -87,7 +90,8 @@ data class ColorIslandSettings(
 
         val MOVE_X = -40f..40f
         val MOVE_Y = -20f..20f
-        val SIZE = 70..130
+        val WIDTH = 90..240
+        val HEIGHT = 24..44
         val BUBBLES = 0..2
         val GAP = 0..40
     }

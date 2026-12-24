@@ -200,11 +200,11 @@ class ColorIslandOverlayService : AccessibilityService() {
         val screen = screenSize()
         val upright = minOf(screen.width(), screen.height()).toFloat()
         if (turned.value) {
-            val f = IslandFrame.sideways(screen.width().toFloat(), metrics.density, statusBarHeight(), s.islandSize, upright)
+            val f = IslandFrame.sideways(screen.width().toFloat(), metrics.density, statusBarHeight(), s.islandWidth, s.islandHeight, upright)
             return f.copy(hole = f.hole.copy(centreX = f.hole.centreX - at.first, centreY = f.hole.centreY - at.second))
         }
         val hole = found.hole.copy(centreX = found.hole.centreX - at.first, centreY = found.hole.centreY - at.second)
-        return IslandFrame.of(upright, metrics.density, hole, s.islandX, s.islandY, s.islandSize, statusBarHeight() - at.second)
+        return IslandFrame.of(upright, metrics.density, hole, s.islandX, s.islandY, s.islandWidth, s.islandHeight, statusBarHeight() - at.second)
     }
 
     /** The whole screen as it is held now, px. */
@@ -254,7 +254,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
 
         collect("Rules", combine(settings, turned, quiet) { s, _, _ -> s }) { s ->
-            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.bubbles, middle = s.middle)
+            brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.bubbles, middle = s.middle, always = s.alwaysThere)
             UnlockScan.enabled = wanted(s, quiet.value) && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
             AppLogRecorder.applySetting(applicationContext, s.recordLogs)
         }
@@ -403,7 +403,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
                 strip = now.lyricStrip, stripTwo = now.lyricStripTwo,
-                bubbles = now.bubbles, spin = now.spinCover,
+                bubbles = now.bubbles, spin = now.spinCover, always = now.alwaysThere,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             )
         }

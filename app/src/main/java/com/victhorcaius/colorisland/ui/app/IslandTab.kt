@@ -59,6 +59,7 @@ import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticStrength
 import com.victhorcaius.colorisland.util.UnlockScan
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** First tab: the island itself, how it looks, where it is and who stands in it. The little phone above shows each change. */
@@ -129,8 +130,12 @@ internal fun IslandTab(editor: SettingsEditor, deck: DemoDeck, gate: Gate) {
 
     Group(stringResource(R.string.hide_title)) {
         SwitchRow(
+            stringResource(R.string.always_there), s.alwaysThere, { on -> set { it.copy(alwaysThere = on) } },
+            note = stringResource(R.string.always_there_note)
+        )
+        SwitchRow(
             stringResource(R.string.hide_auto), !s.idleTimeoutNever, { on -> set { it.copy(idleTimeoutNever = !on) } },
-            note = stringResource(R.string.hide_auto_note)
+            note = stringResource(if (s.alwaysThere && !s.idleTimeoutNever) R.string.hide_auto_plain else R.string.hide_auto_note)
         )
         Unfolds(!s.idleTimeoutNever) {
             val seconds = (s.idleTimeoutMs + 500) / 1000
@@ -218,13 +223,13 @@ internal fun Try(deck: DemoDeck) {
 private fun PlaceGroup(s: ColorIslandSettings, set: ((ColorIslandSettings) -> ColorIslandSettings) -> Unit) {
     val context = LocalContext.current
     val place by HoleFinder.place.collectAsState()
-    val source = remember(place) { HoleFinder.find(context, place).source }
+    val found = remember(place) { HoleFinder.find(context, place) }
     val x = (s.islandX * 2f).roundToInt()
     val y = (s.islandY * 2f).roundToInt()
     Group(
         stringResource(R.string.place_title),
         stringResource(
-            when (source) {
+            when (found.source) {
                 HoleFinder.Source.ColorOs -> R.string.place_exact
                 HoleFinder.Source.Cutout -> R.string.place_cutout
                 HoleFinder.Source.Guess -> R.string.place_guess
@@ -233,8 +238,16 @@ private fun PlaceGroup(s: ColorIslandSettings, set: ((ColorIslandSettings) -> Co
     ) {
         FineSlider(stringResource(R.string.place_x), dpText(x), x, halves(ColorIslandSettings.MOVE_X)) { v -> set { it.copy(islandX = v / 2f) } }
         FineSlider(stringResource(R.string.place_y), dpText(y), y, halves(ColorIslandSettings.MOVE_Y)) { v -> set { it.copy(islandY = v / 2f) } }
-        FineSlider(stringResource(R.string.place_size), "${s.islandSize}%", s.islandSize, ColorIslandSettings.SIZE) { v -> set { it.copy(islandSize = v) } }
-        Reset(x != 0 || y != 0 || s.islandSize != 100) { set { it.copy(islandX = 0f, islandY = 0f, islandSize = 100) } }
+        // Lower than the lens there is nothing to choose
+        val low = ceil(found.hole.size / context.resources.displayMetrics.density).toInt() + 2
+        val heights = low.coerceIn(ColorIslandSettings.HEIGHT.first, ColorIslandSettings.HEIGHT.last - 1)..ColorIslandSettings.HEIGHT.last
+        val high = s.islandHeight.coerceIn(heights)
+        FineSlider(stringResource(R.string.place_width), "${s.islandWidth} dp", s.islandWidth, ColorIslandSettings.WIDTH) { v -> set { it.copy(islandWidth = v) } }
+        FineSlider(stringResource(R.string.place_height), "$high dp", high, heights) { v -> set { it.copy(islandHeight = v) } }
+        val d = ColorIslandSettings.Default
+        Reset(x != 0 || y != 0 || s.islandWidth != d.islandWidth || s.islandHeight != d.islandHeight) {
+            set { it.copy(islandX = 0f, islandY = 0f, islandWidth = d.islandWidth, islandHeight = d.islandHeight) }
+        }
     }
 }
 

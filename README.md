@@ -39,7 +39,9 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   colours of the cover; one line, or with the next one. Three dots fill up while nobody sings. Works with any player,
   YouTube too, for songs whose lyrics are found. Lyrics made for another cut of the song are moved to where they belong; when
   they are still off, the button next to them on the open card lets you show where a line begins
-- Hides by itself after a time you choose, or never
+- With nothing going on it stays as a plain black shape around the camera (can be switched off). At the camera it always has the
+  same size, whatever is in it; you set width and height each for itself
+- What is on it goes by itself after a time you choose, or never
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
   press *Apply*

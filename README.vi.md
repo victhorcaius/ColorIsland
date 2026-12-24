@@ -37,7 +37,9 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
 - Lời bài hát trong một giọt kính ngay dưới đảo, luôn hiện khi nhạc phát, từng chữ sáng lên như karaoke theo màu ảnh bìa; một
   dòng hoặc kèm dòng sau. Lúc nhạc dạo là ba chấm đầy dần. Dùng được với mọi trình phát, cả YouTube, cho bài tìm được lời.
   Lời của bản thu khác được dời cho khớp với video; nếu vẫn lệch, nút cạnh câu hát trên thẻ mở cho bạn chỉ chỗ câu bắt đầu
-- Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ
+- Không có thông báo thì đảo vẫn ở đó, là viên đen tuyền quanh camera (tắt được). Ở camera đảo luôn giữ đúng một kích thước dù đang
+  hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
+- Nội dung tự ẩn sau thời gian bạn chọn, hoặc không bao giờ
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
   loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo
 - Tiếng Anh và tiếng Việt

@@ -90,6 +90,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -167,8 +168,8 @@ private data class Phone(val wide: Float, val tall: Float, val density: Float, v
     val sideLens: Offset get() = Offset(hole.centreY, wide - hole.centreX)
 
     fun frame(s: ColorIslandSettings, side: Boolean): IslandFrame =
-        if (side) IslandFrame.sideways(tall, density, bar, s.islandSize, wide)
-        else IslandFrame.of(wide, density, hole, s.islandX, s.islandY, s.islandSize, bar)
+        if (side) IslandFrame.sideways(tall, density, bar, s.islandWidth, s.islandHeight, wide)
+        else IslandFrame.of(wide, density, hole, s.islandX, s.islandY, s.islandWidth, s.islandHeight, bar)
 }
 
 @Composable
@@ -305,7 +306,7 @@ internal fun FullDemo(deck: DemoDeck, state: DemoState, editor: SettingsEditor) 
 
 @Composable
 private fun hintFor(state: DemoState, deck: DemoDeck, stage: Stage, waiting: Boolean, s: ColorIslandSettings): String = when {
-    state.adjusting -> stringResource(R.string.demo_hint_adjust, half(s.islandX), half(s.islandY), s.islandSize, s.clockGap, s.batteryGap)
+    state.adjusting -> stringResource(R.string.demo_hint_adjust, half(s.islandX), half(s.islandY), s.islandWidth, s.islandHeight, s.clockGap, s.batteryGap)
     deck.still && s.dnd == DndChoice.Off -> stringResource(R.string.demo_hint_dnd)
     !state.bar && state.side -> stringResource(R.string.demo_hint_bar)
     !state.bar -> stringResource(R.string.demo_hint_film)
@@ -348,7 +349,7 @@ private fun PhoneScreen(
     val context = LocalContext.current
     val s = editor.now
     val side = state.side
-    val frame = remember(s.islandX, s.islandY, s.islandSize, side, phone) { phone.frame(s, side) }
+    val frame = remember(s.islandX, s.islandY, s.islandWidth, s.islandHeight, side, phone) { phone.frame(s, side) }
     val scene by deck.brain.scene.collectAsState()
     var typing by remember { mutableStateOf(false) }
     var finger by remember { mutableStateOf(false) }
@@ -362,7 +363,7 @@ private fun PhoneScreen(
     }
     LaunchedEffect(s, side, state.adjusting, deck.still) {
         deck.settings = s
-        deck.brain.rules = BrainRules(!s.idleTimeoutNever && !state.adjusting, s.idleTimeoutMs.toLong(), dot = side, bubbles = s.bubbles, middle = s.middle)
+        deck.brain.rules = BrainRules(!s.idleTimeoutNever && !state.adjusting, s.idleTimeoutMs.toLong(), dot = side, bubbles = s.bubbles, middle = s.middle, always = s.alwaysThere)
         deck.tell()
     }
     val gone = state.shade || deck.camera || deck.still && s.dnd == DndChoice.Off || !state.bar && !busy && (side || s.hideInFullscreen)
@@ -587,10 +588,11 @@ private fun Adjuster(covers: Extent?, frame: IslandFrame, phone: Phone, editor: 
         drawLine(Color.White.copy(alpha = 0.7f), Offset(knob.x, e.bottom + box), knob, 1.2f * d, StrokeCap.Round)
         val r = if (held == Grip.Size) 12f * d else 10f * d
         drawCircle(Color.White, r, knob)
-        for (way in listOf(-1f, 1f)) {
-            val tip = Offset(knob.x, knob.y + way * 5.5f * d)
-            drawLine(accent, tip, tip + Offset(-3f * d, -way * 3f * d), 1.7f * d, StrokeCap.Round)
-            drawLine(accent, tip, tip + Offset(3f * d, -way * 3f * d), 1.7f * d, StrokeCap.Round)
+        // Sideways for the width, up and down for the height
+        for (turn in 0..3) rotate(90f * turn, knob) {
+            val tip = Offset(knob.x, knob.y + 6.5f * d)
+            drawLine(accent, tip, tip + Offset(-2.6f * d, -2.6f * d), 1.6f * d, StrokeCap.Round)
+            drawLine(accent, tip, tip + Offset(2.6f * d, -2.6f * d), 1.6f * d, StrokeCap.Round)
         }
     }
 }
@@ -604,7 +606,11 @@ private fun ColorIslandSettings.pulled(grip: Grip, start: ColorIslandSettings, w
             islandX = step(start.islandX + way.x).coerceIn(ColorIslandSettings.MOVE_X),
             islandY = step(start.islandY + way.y).coerceIn(ColorIslandSettings.MOVE_Y)
         )
-        Grip.Size -> copy(islandSize = (start.islandSize + way.y).roundToInt().coerceIn(ColorIslandSettings.SIZE))
+        // It grows to both sides
+        Grip.Size -> copy(
+            islandWidth = (start.islandWidth + 2f * way.x).roundToInt().coerceIn(ColorIslandSettings.WIDTH),
+            islandHeight = (start.islandHeight + way.y / 2f).roundToInt().coerceIn(ColorIslandSettings.HEIGHT)
+        )
         Grip.Clock -> copy(clockGap = (start.clockGap - way.x).roundToInt().coerceIn(ColorIslandSettings.GAP))
         Grip.Battery -> copy(batteryGap = (start.batteryGap + way.x).roundToInt().coerceIn(ColorIslandSettings.GAP))
     }
