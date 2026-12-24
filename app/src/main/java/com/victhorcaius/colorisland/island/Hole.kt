@@ -171,7 +171,14 @@ data class IslandFrame(
     val lensGap: Float = if (lens) hole.size + 8f * density else 14f * density
 
     /** The same for everything that is ever in it, so that it stands still while its contents come and go. */
-    val capsuleWidth: Float = min(max(wide * density, capsuleHeight), screenWidth * 0.8f)
+    val capsuleWidth: Float = min(max(wide * density, capsuleHeight), screenWidth * 0.86f)
+
+    /**
+     * Middle of the capsule. It is around the lens, but one that is made very high would leave the screen at the top: it
+     * grows downwards from there on.
+     */
+    val capsuleY: Float
+        get() = centreY + if (lens) min(max(capsuleHeight / 2f + 2f * density - centreY, 0f), max((capsuleHeight - 44f * density) / 2f, 0f)) else 0f
 
     /** Room on either side of the lens. */
     val sideLimit: Float = max((capsuleWidth - lensGap) / 2f, 0f)
@@ -185,11 +192,11 @@ data class IslandFrame(
 
     /** Cards are in the middle of the screen, wherever the lens is. */
     val cardCentreX: Float get() = screenWidth / 2f
-    val cardTop: Float get() = max(statusBar + 8f * density, max(centreY + capsuleHeight / 2f, hole.bottom) + 5f * density)
+    val cardTop: Float get() = max(statusBar + 8f * density, max(capsuleY + capsuleHeight / 2f, hole.bottom) + 5f * density)
     val cardRadius: Float get() = 26f * density * cardScale
 
     /** Upper edge of the capsule, and of the tile an unlock opens. */
-    val capsuleTop: Float get() = max(centreY - capsuleHeight / 2f, 3f * density)
+    val capsuleTop: Float get() = max(capsuleY - capsuleHeight / 2f, 3f * density)
 
     companion object {
         /**

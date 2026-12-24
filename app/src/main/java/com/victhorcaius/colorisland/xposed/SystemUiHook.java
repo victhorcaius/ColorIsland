@@ -45,7 +45,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * In system UI of ColorOS 15 and later:
+ * In system UI of ColorOS 14 and later:
  * - the status bar parts behind the island are hidden with the dispatcher ColorOS hides them with for its own capsule,
  *   so the clock, the notification icons and the status icons answer the way they do there;
  * - notifications do not pop up by themselves while the island shows them, they still go to the shade;

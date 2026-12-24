@@ -53,7 +53,7 @@ import org.robolectric.shadows.ShadowLooper
 /** The real application with everything injected: it has to come up, show an event and go away again. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], application = ColorIslandApp::class, qualifiers = "vi-w411dp-h891dp-xxhdpi")
+@Config(sdk = [34, 35], application = ColorIslandApp::class, qualifiers = "vi-w411dp-h891dp-xxhdpi")
 class WholeAppTest {
     private val app get() = ApplicationProvider.getApplicationContext<ColorIslandApp>()
 

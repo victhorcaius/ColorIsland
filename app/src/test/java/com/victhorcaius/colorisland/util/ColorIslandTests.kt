@@ -84,7 +84,10 @@ class ColorIslandTests {
         assertTrue(PhoneCheck.fits(35, "OPPO", "V15.0.0"))
         assertTrue(PhoneCheck.fits(35, "OnePlus", null))
         assertFalse(PhoneCheck.fits(36, "OPPO", "V16.0.0"))
-        assertFalse(PhoneCheck.fits(34, "OPPO", "V14.0.0"))
+        assertTrue(PhoneCheck.fits(34, "OPPO", "V14.0.0"))
+        assertTrue("OxygenOS", PhoneCheck.fits(34, "OnePlus", "V14.0.0"))
+        assertTrue("whatever its version is called", PhoneCheck.fits(35, "OnePlus", "OxygenOS 15"))
+        assertFalse(PhoneCheck.fits(33, "OPPO", "V13.1.0"))
         assertFalse(PhoneCheck.fits(35, "Google", null))
     }
 

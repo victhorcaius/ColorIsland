@@ -20,7 +20,7 @@
     <string name="setup_title">Set up ColorIsland</string>
     <string name="setup_intro">You do this once. The app checks and grants everything itself, you only allow it in KernelSU and Vector.</string>
     <string name="setup_phone">System version</string>
-    <string name="setup_phone_other">ColorIsland only runs on ColorOS 15 (Android 15). This phone has another version.</string>
+    <string name="setup_phone_other">The root edition only runs on ColorOS 14 and 15 (Android 14, 15), OxygenOS and realme UI included. This phone has another version, please use the edition without root.</string>
     <string name="setup_root">Root access</string>
     <string name="root_ready">Root access is there.</string>
     <string name="root_by_module">The module inside the system does what needs root.</string>
@@ -160,7 +160,7 @@
     <string name="look_light">Light</string>
     <string name="look_dark">Dark</string>
     <string name="about_title">About</string>
-    <string name="about_for">For ColorOS 15</string>
+    <string name="about_for">For ColorOS 14 and 15</string>
     <string name="about_fork">A fork of Smart Island</string>
     <string name="about_copyright">© 2026 Animesh Gupta, GNU GPL v3</string>
     <string name="copy_state">Copy details for a bug report</string>
@@ -188,6 +188,8 @@
     <string name="notes_done">Got it</string>
     <string name="note_uninstall_title">If you want to remove the app</string>
     <string name="note_uninstall">To uninstall, open the System tab of the app and tap Uninstall ColorIsland. That way everything is cleaned up properly.</string>
+    <string name="note_bank_title">If you use banking apps</string>
+    <string name="note_bank">To use banking apps you have to hide root, or turn off everything that was switched on in \"Developer options\" and the accessibility permission of this app.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_looking">Checking…</string>
     <string name="update_latest">You have the latest version.</string>

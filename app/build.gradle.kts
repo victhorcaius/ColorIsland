@@ -40,10 +40,10 @@ android {
 
     defaultConfig {
         applicationId = "com.victhorcaius.colorisland"
-        minSdk = 35
+        minSdk = 34
         targetSdk = 36
-        versionCode = 16
-        versionName = "2.0.0"
+        versionCode = 17
+        versionName = "2.0.1"
         // The phones this is for, and the root helper, are 64-bit ARM
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](README.vi.md)*
 
-An island around the front camera for **ColorOS 15**, made to look and move like the one ColorOS has itself, but for the
+An island around the front camera for **ColorOS 14 and 15** (OxygenOS and realme UI, too), made to look and move like the one ColorOS has itself, but for the
 notifications of every app. It needs root and an LSPosed framework, and works like a module: once set up it is always there.
 
 **No root, or another phone?** There is an edition without root for Android 11 and later on the
@@ -56,11 +56,12 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 
 | | |
 |---|---|
-| System | ColorOS 15 (Android 15). On anything else the setup stops |
+| System | ColorOS 14 or 15 (Android 14 or 15), OxygenOS and realme UI included. On anything else the setup stops |
 | Root | KernelSU; Magisk and APatch are looked for, too |
 | Module | LSPosed or a fork of it such as Vector |
 
-Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones with ColorOS 15 may work, nobody has tried yet.
+Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones may work, nobody has tried yet, and
+ColorOS 14 is new here: what the module does not find there it leaves alone.
 
 ## Installation
 
@@ -71,7 +72,14 @@ Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones with C
 
 Without the module the island works as well, but the one of ColorOS and the icons behind yours stay visible.
 
+**"App blocked to protect your device"?** In some countries Google Play Protect stops every app from a browser, a messenger or a
+file manager that uses accessibility and notification access, and an island cannot do without the two. Installing from a computer
+is not affected: `adb install ColorIsland-2.0.1.apk`. "App not installed" instead means that the Android on the phone is too old, see
+[What you need](#what-you-need).
+
 **To uninstall**, use *System → Uninstall ColorIsland* inside the app. That way everything is cleaned up properly.
+
+**The island of ColorOS is still gone after that?** Restart the phone, then it is back.
 
 **Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
 update is installed only if it is signed with the same key as the app you have.

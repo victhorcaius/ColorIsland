@@ -60,6 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
@@ -133,8 +135,10 @@ internal fun percentOf(card: IslandNotification): Int? =
 internal fun CapsuleFace(card: IslandNotification, frame: IslandFrame, private: Boolean, modifier: Modifier = Modifier) {
     val sign = signOf(card)
     val height = with(LocalDensity.current) { frame.capsuleHeight.toDp() }
-    val icon = height * 0.69f
-    val inset = (height - icon) / 2f
+    // A capsule that is high but not wide has less room beside the lens than between its edges
+    val side = with(LocalDensity.current) { frame.sideLimit.toDp() }
+    val icon = min(height * 0.69f, side * 0.8f)
+    val inset = min((height - icon) / 2f, max(side - icon - 3.dp, 2.dp))
     val ring = card.mode == IslandMode.DownloadUpload && percentOf(card) != null &&
         card.transferState != TransferState.COMPLETE && card.transferState != TransferState.FAILED
     AroundLens(

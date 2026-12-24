@@ -9,6 +9,7 @@
 
 package com.victhorcaius.colorisland.ui.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
@@ -43,7 +44,10 @@ import com.victhorcaius.colorisland.R
 
 private class Note(val icon: ImageVector, val title: Int, val text: Int)
 
-private val Notes = listOf(Note(Icons.Rounded.DeleteOutline, R.string.note_uninstall_title, R.string.note_uninstall))
+private val Notes = listOf(
+    Note(Icons.Rounded.DeleteOutline, R.string.note_uninstall_title, R.string.note_uninstall),
+    Note(Icons.Rounded.AccountBalance, R.string.note_bank_title, R.string.note_bank)
+)
 
 /** What to know about the app, once, right after the setup. */
 @Composable

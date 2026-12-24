@@ -22,21 +22,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/** The app is made for one system: ColorOS 15 (and OxygenOS or realme UI of the same base). */
+/** The app is made for ColorOS 14 and 15, and for OxygenOS and realme UI, which are the same system under another name. */
 object PhoneCheck {
-    const val ANDROID = 35
+    /** Each ColorOS belongs to one Android, so its own version, which every maker writes in another way, tells nothing more. */
+    private val ANDROID = 34..35
     private val MAKERS = setOf("oppo", "oneplus", "realme")
     private val ROM_KEYS = listOf("ro.build.version.oplusrom", "ro.build.version.opporom")
 
-    fun fits(): Boolean = fits(
-        Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty(), ROM_KEYS.firstNotNullOfOrNull { property(it) }
-    )
+    fun fits(): Boolean = fits(Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty(), ROM_KEYS.firstNotNullOfOrNull { property(it) })
 
-    internal fun fits(sdk: Int, maker: String, rom: String?): Boolean {
-        if (sdk != ANDROID) return false
-        val version = rom?.trim()?.removePrefix("V")?.substringBefore('.')?.toIntOrNull()
-        return if (version != null) version == 15 else maker.lowercase() in MAKERS
-    }
+    internal fun fits(sdk: Int, maker: String, rom: String?): Boolean =
+        sdk in ANDROID && (!rom.isNullOrBlank() || maker.lowercase() in MAKERS)
 
     @SuppressLint("PrivateApi")
     private fun property(name: String): String? = quietly {

@@ -19,7 +19,7 @@ import java.io.File
 
 /** Root edition: the parts of the LSPosed module that need no hooked process. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = android.app.Application::class)
+@Config(sdk = [34, 35], application = android.app.Application::class)
 class XposedModuleTest {
     private val service = ComponentName(LinkContract.APP, LinkContract.OVERLAY_SERVICE)
 

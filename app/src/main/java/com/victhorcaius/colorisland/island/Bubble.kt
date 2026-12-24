@@ -38,14 +38,20 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 /** Between the capsule and the bubble beside it once it has come loose. */
 internal val IslandFrame.bubbleGap: Float get() = 5f * density
 
+/** As high as the capsule, or as large as there is room left beside a very wide one. */
+internal val IslandFrame.bubbleSize: Float
+    get() = min(capsuleHeight, max(min(centreX, screenWidth - centreX) - capsuleWidth / 2f - bubbleGap - 3f * density, 18f * density))
+
 /** What a bubble takes beside the capsule. */
-internal val IslandFrame.bubbleReach: Float get() = bubbleGap + capsuleHeight
+internal val IslandFrame.bubbleReach: Float get() = bubbleGap + bubbleSize
 
 private val Drop = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 
@@ -81,7 +87,7 @@ internal fun Bubble(card: IslandNotification?, blob: Blob, out: Animatable<Float
     Canvas(Modifier.fillMaxSize()) {
         if (out.value > 0f && blob.seen.value > 0f) drop(path, blob, out.value, side, frame)
     }
-    val size = with(LocalDensity.current) { frame.capsuleHeight.toDp() }
+    val size = with(LocalDensity.current) { frame.bubbleSize.toDp() }
     Box(
         Modifier.size(size).graphicsLayer {
             val e = blob.extent(frame)
@@ -108,12 +114,12 @@ private fun BubbleSign(card: IslandNotification, size: Dp) {
     if (picture != null) CapsulePicture(card, picture, size * 0.70f, round = true) else LeftSign(card, signOf(card), size * if (card.mode == IslandMode.Shelf) 0.68f else 0.58f)
 }
 
-private fun bubbleRadius(frame: IslandFrame, p: Float) = frame.capsuleHeight / 2f * (0.72f + 0.28f * p.coerceIn(0f, 1f))
+private fun bubbleRadius(frame: IslandFrame, p: Float) = frame.bubbleSize / 2f * (0.72f + 0.28f * p.coerceIn(0f, 1f))
 
 private fun bubbleCentre(e: Extent, frame: IslandFrame, p: Float, side: Float): Float {
     val edge = if (side > 0f) e.right else e.left
     val from = edge - side * e.height / 2f
-    val to = edge + side * (frame.bubbleGap + frame.capsuleHeight / 2f)
+    val to = edge + side * (frame.bubbleGap + frame.bubbleSize / 2f)
     return from + (to - from) * p
 }
 
