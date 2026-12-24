@@ -5,6 +5,9 @@
 An island around the front camera for **ColorOS 15**, made to look and move like the one ColorOS has itself, but for the
 notifications of every app. It needs root and an LSPosed framework, and works like a module: once set up it is always there.
 
+**No root, or another phone?** There is an edition without root for Android 11 and later on the
+[`no-root` branch](https://github.com/victhorcaius/ColorIsland/tree/no-root).
+
 > **This is a fork of [Smart Island](https://github.com/agupta07505/SmartIsland) by Animesh Gupta, reworked by vibe
 > coding.** The changes were written with an AI assistant, directed and tried out on one phone by me. It is a hobby project
 > without any warranty and has nothing to do with OPPO or with the author of Smart Island. Please do not report problems of

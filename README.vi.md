@@ -5,6 +5,9 @@
 Đảo thông báo quanh camera trước dành cho **ColorOS 15**, nhìn và chuyển động giống đảo gốc của ColorOS nhưng dùng được với
 thông báo của mọi app. Cần root và LSPosed, hoạt động như một module: thiết lập một lần là luôn chạy.
 
+**Máy không root, hoặc không phải ColorOS 15?** Có bản không cần root cho Android 11 trở lên ở
+[nhánh `no-root`](https://github.com/victhorcaius/ColorIsland/blob/no-root/README.vi.md).
+
 > **Đây là bản fork của [Smart Island](https://github.com/agupta07505/SmartIsland) (tác giả Animesh Gupta), được vibe code
 > lại.** Phần thay đổi do trợ lý AI viết, tôi là người định hướng và thử trên một chiếc máy. Đây là dự án làm cho vui, không
 > có bảo hành, không liên quan tới OPPO hay tác giả của Smart Island. Lỗi của bản fork này xin đừng báo cho tác giả gốc.
