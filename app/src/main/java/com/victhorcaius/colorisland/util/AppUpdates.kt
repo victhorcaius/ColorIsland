@@ -134,9 +134,12 @@ object AppUpdates {
     internal fun releaseOf(json: String): Release {
         val release = JSONObject(json)
         val files = release.optJSONArray("assets") ?: JSONArray()
-        val apk = (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { it.optString("name").endsWith(".apk") }
+        val apk = (0 until files.length()).map { files.getJSONObject(it) }.firstOrNull { isOurs(it.optString("name")) }
         return Release(bare(release.getString("tag_name")), apk?.optString("browser_download_url"), apk?.optLong("size") ?: 0L)
     }
+
+    /** Both editions are in one release, and the file of the one without root says so in its name. */
+    private fun isOurs(name: String) = name.endsWith(".apk") && ("noroot" !in name)
 
     /** Newest version first. GitHub sorts them by letters, and there 1.10 comes before 1.9. */
     internal fun tagsOf(json: String): List<Tag> {

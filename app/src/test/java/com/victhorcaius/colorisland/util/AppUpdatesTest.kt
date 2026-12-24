@@ -31,10 +31,11 @@ class AppUpdatesTest {
     fun `a release and its file`() {
         val release = AppUpdates.releaseOf(
             """{"tag_name":"v1.4","assets":[{"name":"source.zip","browser_download_url":"x","size":1},
+               {"name":"ColorIsland-noroot-1.4.apk","browser_download_url":"y","size":7},
                {"name":"ColorIsland-1.4.apk","browser_download_url":"https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk","size":42}]}"""
         )
         assertEquals("1.4", release.version)
-        assertEquals("https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk", release.apk)
+        assertEquals("the file of this edition", "https://github.com/a/b/releases/download/v1.4/ColorIsland-1.4.apk", release.apk)
         assertEquals(42L, release.size)
         assertNull(AppUpdates.releaseOf("""{"tag_name":"v1.4"}""").apk)
     }
