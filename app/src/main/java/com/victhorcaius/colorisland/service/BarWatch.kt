@@ -30,7 +30,7 @@ internal class BarWatch(
     private val onChange: (Listed) -> Unit
 ) {
     private val side = SideThread("status-bar")
-    private var watching = false
+    @Volatile private var watching = false
     private var last = Listed.Unknown
     private var missed = 0
 
@@ -53,17 +53,19 @@ internal class BarWatch(
 
     fun refresh() {
         if (!watching) return
-        side.ask {
-            val list = service.windows.orEmpty()
-            if (list.isEmpty()) return@ask
-            val screen = screenBoundsOf(service, windows)
-            val shown = list.any { window ->
-                if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) return@any false
-                val b = Rect().also(window::getBoundsInScreen)
-                FullscreenRules.isStatusBar(SystemWindowBounds(b.left, b.top, b.right, b.bottom, false), screen.width(), screen.height())
-            }
-            handler.post { if (watching) take(shown) }
+        side.ask { read(service.windows.orEmpty()) }
+    }
+
+    /** Any thread but the main one: somebody has just asked for the list anyway. */
+    fun read(list: List<AccessibilityWindowInfo>) {
+        if (!watching || list.isEmpty()) return
+        val screen = screenBoundsOf(service, windows)
+        val shown = list.any { window ->
+            if (window.type != AccessibilityWindowInfo.TYPE_SYSTEM) return@any false
+            val b = Rect().also(window::getBoundsInScreen)
+            FullscreenRules.isStatusBar(SystemWindowBounds(b.left, b.top, b.right, b.bottom, false), screen.width(), screen.height())
         }
+        handler.post { if (watching) take(shown) }
     }
 
     private fun take(shown: Boolean) {

@@ -28,6 +28,9 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   next on either side. Past the last one the island goes completely behind the camera, so nothing burns in
 - An open island lists the others below the first card, as many as the screen holds; a line below says how many more there
   are and leads to them
+- A shelf on the island: drag pictures, stickers, videos, text, links or files from any app that lets go of them onto the island
+  and they wait there, five at a time. Tap one to copy it, hold it to drag it out into another app. Where nothing can be dragged,
+  the share button has *Island shelf*
 - New messages open by themselves (can be switched off). When one app sends several in a row, the card is smaller from the
   second one on; while Do Not Disturb is on they stay small, or the island goes altogether
 - Turns off the island and the Live Alerts of ColorOS while it runs, and hides status bar icons that would be behind it
@@ -41,6 +44,7 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   they are still off, the button next to them on the open card lets you show where a line begins
 - Hides by itself after a time you choose, or never. With never it can also be there without any notification, as a plain black bar
   around the camera that is swiped away like everything else
+- Other apps do no extra work because of it, though it runs as an accessibility service: the module sees to that (can be switched off)
 - Glass, glow and blur can be switched off: the island is then plain black and easier on slower phones
 - At the camera it has the same size whatever is in it; you set width and height each for itself
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about

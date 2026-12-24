@@ -15,4 +15,5 @@
     <exclude domain="database" path="color_island_notification_history.db-journal" />
     <exclude domain="database" path="color_island_notification_history.db-wal" />
     <exclude domain="database" path="color_island_notification_history.db-shm" />
+    <exclude domain="file" path="shelf/" />
 </full-backup-content>

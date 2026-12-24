@@ -12,7 +12,6 @@ import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
-import android.os.PowerManager
 import android.os.SystemClock
 import com.victhorcaius.colorisland.data.INotificationRepository
 import com.victhorcaius.colorisland.model.FallbackTitles
@@ -25,6 +24,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -110,11 +111,11 @@ class TransferSpeedMonitor(
     private val context: Context,
     private val scope: CoroutineScope,
     private val repository: INotificationRepository,
+    private val awake: StateFlow<Boolean>,
     private val enabled: () -> Boolean
 ) {
     private val tracker = SpeedTracker()
     private var job: Job? = null
-    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -138,44 +139,54 @@ class TransferSpeedMonitor(
         clearCard()
     }
 
+    /** Asks as little as it can: nothing while the phone sleeps, and seldom while hardly anything comes in or goes out. */
     private suspend fun loop() {
-        var lastRx = TrafficStats.getTotalRxBytes()
-        var lastTx = TrafficStats.getTotalTxBytes()
-        var lastAt = SystemClock.elapsedRealtime()
+        var last: Reading? = null
+        var busy = false
         while (true) {
-            delay(SAMPLE_MS)
-            val now = SystemClock.elapsedRealtime()
-            val rx = TrafficStats.getTotalRxBytes()
-            val tx = TrafficStats.getTotalTxBytes()
-            val elapsed = now - lastAt
-            // Counters can restart (interface changes), so a negative step counts as 0
-            val deltaRx = (rx - lastRx).coerceAtLeast(0L)
-            val deltaTx = (tx - lastTx).coerceAtLeast(0L)
-            lastRx = rx
-            lastTx = tx
-            lastAt = now
-            if (rx < 0L || tx < 0L || elapsed <= 0L) continue
-
-            if (!shouldWatch()) {
-                tracker.reset()
-                clearCard()
-                delay(IDLE_EXTRA_MS)
+            if (!awake.value) {
+                rest()
+                last = null
+                busy = false
+                awake.first { it }
+            }
+            delay(if (busy) SAMPLE_MS else CALM_MS)
+            if (!enabled()) {
+                rest()
+                last = null
+                busy = false
                 continue
             }
-
-            val share = if (isVpnActive()) 2L else 1L
-            val rxPerSec = deltaRx * 1000L / elapsed / share
-            val txPerSec = deltaTx * 1000L / elapsed / share
-            when (val phase = tracker.onSample(now, rxPerSec, txPerSec)) {
+            val now = Reading(SystemClock.elapsedRealtime(), TrafficStats.getTotalRxBytes(), TrafficStats.getTotalTxBytes())
+            val before = last
+            last = now
+            val elapsed = now.at - (before ?: continue).at
+            if (now.rx < 0L || now.tx < 0L || elapsed <= 0L) continue
+            // Counters can restart (interface changes), so a negative step counts as 0
+            val rx = (now.rx - before.rx).coerceAtLeast(0L) * 1000L / elapsed
+            val tx = (now.tx - before.tx).coerceAtLeast(0L) * 1000L / elapsed
+            busy = tracker.phase != SpeedTracker.Phase.IDLE || maxOf(rx, tx) >= SpeedTracker.START_BPS
+            if (busy && !shouldWatch()) {
+                rest()
+                busy = false
+                continue
+            }
+            val share = if (busy && isVpnActive()) 2L else 1L
+            when (val phase = tracker.onSample(now.at, rx / share, tx / share)) {
                 SpeedTracker.Phase.IDLE -> clearCard()
-                else -> postCard(phase, if (phase == SpeedTracker.Phase.DOWNLOAD) rxPerSec else txPerSec, now)
+                else -> postCard(phase, (if (phase == SpeedTracker.Phase.DOWNLOAD) rx else tx) / share, now.at)
             }
         }
     }
 
+    private class Reading(val at: Long, val rx: Long, val tx: Long)
+
+    private fun rest() {
+        tracker.reset()
+        clearCard()
+    }
+
     private fun shouldWatch(): Boolean {
-        if (!enabled()) return false
-        if (powerManager?.isInteractive == false) return false
         if (audioManager?.isMusicActive == true) return false
         val cards = repository.notifications.value
         if (cards.any { it.mode == IslandMode.DownloadUpload && !it.isEstimatedTransfer }) return false
@@ -228,7 +239,7 @@ class TransferSpeedMonitor(
         const val KEY_DOWNLOAD = "system_net_download"
         const val KEY_UPLOAD = "system_net_upload"
         private const val SAMPLE_MS = 2_000L
-        private const val IDLE_EXTRA_MS = 6_000L
+        private const val CALM_MS = 6_000L
         private const val POST_EVERY_MS = 2_000L
     }
 }

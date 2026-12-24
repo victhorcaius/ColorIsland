@@ -22,21 +22,22 @@ import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
 import android.service.notification.StatusBarNotification
-import com.victhorcaius.colorisland.island.HoleFinder
-import com.victhorcaius.colorisland.data.SettingsSource
 import com.victhorcaius.colorisland.data.ColorIslandSettings
-import com.victhorcaius.colorisland.model.IslandEvent
+import com.victhorcaius.colorisland.data.SettingsSource
+import com.victhorcaius.colorisland.island.HoleFinder
 import com.victhorcaius.colorisland.model.IslandCover
+import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.xposed.LinkContract
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 
 /**
  * The app's end of the line to its own hooks ([LinkContract], loaded by LSPosed): the one inside system UI hears what the
@@ -81,6 +82,19 @@ object ModuleLink {
     /** Whether the status bar is on the screen, null while the module does not tell. */
     val bar: StateFlow<Boolean?> = _bar
 
+    private val _front = MutableStateFlow<String?>(null)
+
+    /** The app in front as the system server tells it, null while it does not, see [quiet]. */
+    val front: StateFlow<String?> = _front
+
+    private val _quiet = MutableStateFlow(false)
+
+    /**
+     * The other apps do not hear of the island's accessibility service and are spared the work it would make them. The list
+     * of windows then lacks theirs, so everything about them comes from the module.
+     */
+    val quiet: StateFlow<Boolean> = _quiet
+
     private val island = MutableStateFlow(Island())
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var app: Context? = null
@@ -111,6 +125,10 @@ object ModuleLink {
                 if (getCallingUid() != Process.SYSTEM_UID) return true
                 server = data.readStrongBinder()
                 handler.post { _status.value = _status.value.copy(server = server != null) }
+                return true
+            }
+            if (code == LinkContract.TX_FRONT) {
+                if (getCallingUid() == Process.SYSTEM_UID) _front.value = data.readString()
                 return true
             }
             if (code == LinkContract.TX_BAR) {
@@ -174,7 +192,34 @@ object ModuleLink {
                     }
             }
         }
+        // Only with a system UI that tells of its bar: without the windows of the apps nobody else would know
+        scope.launch(Dispatchers.IO) {
+            runSuspendCatchingLogged(TAG, "Quiet collector failed") {
+                combine(settings.settings, _status, _bar) { s, now, told -> s.enabled && s.quietAccess && now.server && told != null }
+                    .distinctUntilChanged()
+                    .collect { on -> _quiet.value = askQuiet(on) && on }
+            }
+        }
         handler.post(hello)
+    }
+
+    /** Blocking. True when the system server did it. */
+    private fun askQuiet(on: Boolean): Boolean {
+        val to = server ?: return false
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            data.writeStrongBinder(self)
+            data.writeInt(if (on) 1 else 0)
+            // Hooks from before an update do not know the question and answer nothing
+            to.transact(LinkContract.TX_QUIET, data, reply, 0) && reply.dataAvail() > 0 && reply.readInt() == 1
+        } catch (e: RemoteException) {
+            AppLogRecorder.w(TAG, "system server did not take the question", e)
+            false
+        } finally {
+            reply.recycle()
+            data.recycle()
+        }.also { AppLogRecorder.i(TAG, "quiet accessibility: asked $on, done $it") }
     }
 
     internal fun rulesFor(s: ColorIslandSettings, onScreen: Boolean, listening: Boolean): Rules {

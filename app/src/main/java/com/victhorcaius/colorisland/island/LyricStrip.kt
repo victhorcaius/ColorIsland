@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -143,20 +144,22 @@ internal fun rememberSong(card: IslandNotification?, own: ((IslandNotification) 
 
 private const val SETTLE_MS = 500L
 
-/** Moves on with the song: evenly while something is sung, else only now and then. [later]: see [Song.later]. */
+/**
+ * Moves on with the song: evenly while something is sung, else only now and then. [later]: see [Song.later]. [glides]: the
+ * whole line moves along, which takes more pictures a second than light that goes over it.
+ */
 @Composable
-internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean, later: Long): State<Long> {
+internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean, later: Long, glides: () -> Boolean = { true }): State<Long> {
     val now = remember(clock) { mutableLongStateOf((clock?.now() ?: 0L) - later) }
-    val awake = LocalAwake.current
-    LaunchedEffect(clock, karaoke, on, awake, later) {
-        if (clock == null || karaoke == null) return@LaunchedEffect
-        now.longValue = clock.now() - later
-        var last = SystemClock.uptimeMillis() * 1_000_000L
-        while (on && awake && clock.runs) {
-            val ms = now.longValue
-            val part = karaoke.parts.getOrNull(karaoke.at(ms + EARLY_MS))
-            val rate = if (part == null || ms >= part.end + AFTERGLOW_MS) IDLE_BEATS else if (part is Karaoke.Pause) SLOW_BEATS else BEATS
-            last = onBeat(rate, last) { now.longValue = clock.now() - later }
+    LaunchedEffect(clock, karaoke, on, later) { if (clock != null && karaoke != null) now.longValue = clock.now() - later }
+    OnBeats(on && LocalAwake.current && clock?.runs == true && karaoke != null, clock, karaoke, later) {
+        val ms = (clock?.now() ?: 0L) - later
+        now.longValue = ms
+        val part = karaoke?.parts?.getOrNull(karaoke.at(ms + EARLY_MS))
+        when {
+            part == null || ms >= part.end + AFTERGLOW_MS -> IDLE_BEATS
+            part is Karaoke.Pause || !glides() -> SLOW_BEATS
+            else -> BEATS
         }
     }
     return now
@@ -300,10 +303,11 @@ internal fun LyricStrip(card: IslandNotification?, on: Boolean, two: Boolean, bl
         }
     }
     val wanted = on && lingers && told != null && present != null
-        var last by remember { mutableStateOf<Karaoke?>(null) }
+    var last by remember { mutableStateOf<Karaoke?>(null) }
     if (karaoke != null) last = karaoke
     val song = karaoke ?: last
-    val now = rememberMoment(clock, song, wanted, later)
+    val glides = remember { booleanArrayOf(false) }
+    val now = rememberMoment(clock, song, wanted, later) { glides[0] }
     val current by remember(song, now) { derivedStateOf { song?.at(now.value + EARLY_MS) ?: -1 } }
     val here = wanted && current >= 0
     val out = remember { Animatable(0f) }
@@ -315,7 +319,7 @@ internal fun LyricStrip(card: IslandNotification?, on: Boolean, two: Boolean, bl
         } else out.animateTo(0f, tween((230 * slow).roundToInt().coerceAtLeast(1), easing = FastOutSlowInEasing))
     }
     if (song == null || (!here && out.value <= 0.01f && !out.isRunning)) return
-    Strip(song, current, now, card, two, out, blob, frame, slow)
+    Strip(song, current, now, card, two, out, blob, frame, slow) { glides[0] = it }
 }
 
 private const val PAUSED_MS = 1_600L
@@ -327,7 +331,8 @@ private fun IslandFrame.stripHeight(two: Boolean): Float = (if (two) 55f else 35
 
 @Composable
 private fun Strip(
-    song: Karaoke, current: Int, now: State<Long>, card: IslandNotification?, two: Boolean, out: Animatable<Float, *>, blob: Blob, frame: IslandFrame, slow: Float
+    song: Karaoke, current: Int, now: State<Long>, card: IslandNotification?, two: Boolean, out: Animatable<Float, *>, blob: Blob, frame: IslandFrame, slow: Float,
+    onGlides: (Boolean) -> Unit
 ) {
     val d = frame.density
     val measurer = rememberTextMeasurer(8)
@@ -345,6 +350,8 @@ private fun Strip(
     val most = min(frame.screenWidth - 28f * d, 420f * d)
     val pad = 16f * d
     val inner = max(look(at)?.width ?: (DOTS_WIDTH * d), (look(next)?.width ?: 0f) * SECOND)
+    val glides = (look(at)?.width ?: 0f) > most - 2f * pad
+    SideEffect { onGlides(glides) }
     val width by animateFloatAsState(
         min(inner + 2f * pad, most).coerceAtLeast(frame.stripHeight(two)), spring(0.82f, 240f / (slow * slow)), label = "strip"
     )
@@ -355,8 +362,6 @@ private fun Strip(
         for (i in listOf(at, next)) if (i >= 0 && i !in rows) rows.add(i)
     }
     val effects = LocalEffects.current
-    val glass = if (effects) LocalGlass.current else NoGlass
-    val pane = remember(glass, glass.blurs) { glass.pane() }
     // It comes out from behind the capsule and grows to its size on the way
     fun extent(): Extent {
         val p = out.value
@@ -386,7 +391,7 @@ private fun Strip(
                 val start = if (look.width <= room) (room - look.width) / 2f else -scroll(look, ms, room)
                 e.left + pad + start + look.head(ms)
             }
-            water(e, pane, art, tint, x, shine, soft(out.value), if (two) 0.36f else 0.5f)
+            water(e, art, tint, x, shine, soft(out.value), if (two) 0.36f else 0.5f)
         }
     ) {
         for (i in rows.toList()) key(song, i) {
@@ -479,18 +484,20 @@ private fun DrawScope.dots(pause: Karaoke.Pause, ms: Long, ink: Color, at: Offse
 }
 
 /**
+ * It is there for as long as the music plays, so it only looks like glass: what blurs what lies behind it has the phone blur
+ * that part of the screen again for every frame of every app, all day long.
+ *
  * Glass in the colours of the cover, dark enough for any letter on any screen. The rim is lit from below and catches the light
  * of the word that is sung just above it.
  */
-private fun DrawScope.water(e: Extent, pane: GlassPane?, art: ImageBitmap?, tint: Color, x: Float, shine: Float, seen: Float, line: Float) {
+private fun DrawScope.water(e: Extent, art: ImageBitmap?, tint: Color, x: Float, shine: Float, seen: Float, line: Float) {
     val at = Offset(e.left, e.top)
     val size = Size(e.width, e.height)
     val corner = CornerRadius(e.radius)
-    if (pane != null) drawIntoCanvas { pane.draw(it.nativeCanvas, e, 1f, seen) }
-    drawRoundRect(Color.Black.copy(alpha = if (pane != null) 0.64f else 0.84f), at, size, corner)
+    drawRoundRect(Color.Black.copy(alpha = 0.84f), at, size, corner)
     if (art != null) drawImage(
         art, dstOffset = IntOffset(e.left.roundToInt(), e.top.roundToInt()), dstSize = IntSize(e.width.roundToInt().coerceAtLeast(1), e.height.roundToInt().coerceAtLeast(1)),
-        alpha = 0.42f, filterQuality = FilterQuality.High
+        alpha = 0.42f, filterQuality = FilterQuality.Low
     ) else drawRoundRect(tint.copy(alpha = 0.10f), at, size, corner)
     if (shine > 0.01f) {
         val centre = Offset(x, e.top + e.height * line)

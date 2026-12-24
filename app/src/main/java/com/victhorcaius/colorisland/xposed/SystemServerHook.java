@@ -77,6 +77,11 @@ final class SystemServerHook {
         } catch (Throwable error) {
             IslandHook.log("start checks not hooked", error);
         }
+        try {
+            QuietAccess.install(loader);
+        } catch (Throwable error) {
+            IslandHook.log("accessibility not hooked", error);
+        }
         IslandHook.log("system server: guarding " + hooked + " stop calls, " + starts + " start checks");
     }
 
@@ -112,7 +117,7 @@ final class SystemServerHook {
         @Override
         protected boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
             if (code != LinkContract.TX_GRANT && code != LinkContract.TX_REBOOT
-                    && code != LinkContract.TX_RENEW_LISTENER) {
+                    && code != LinkContract.TX_RENEW_LISTENER && code != LinkContract.TX_QUIET) {
                 return super.onTransact(code, data, reply, flags);
             }
             int caller = Binder.getCallingUid();
@@ -123,6 +128,13 @@ final class SystemServerHook {
                 if (system == null || caller != appUid(system)) return true;
                 if (code == LinkContract.TX_REBOOT) {
                     system.getSystemService(PowerManager.class).reboot(null);
+                    return true;
+                }
+                if (code == LinkContract.TX_QUIET) {
+                    QuietAccess.know(uidOf(system, LinkContract.SYSTEM_UI), caller);
+                    IBinder app = data.readStrongBinder();
+                    boolean done = QuietAccess.set(app, data.readInt() != 0);
+                    if (reply != null) reply.writeInt(done ? 1 : 0);
                     return true;
                 }
                 failed = code == LinkContract.TX_RENEW_LISTENER
@@ -136,8 +148,12 @@ final class SystemServerHook {
     };
 
     private static int appUid(Context system) {
+        return uidOf(system, LinkContract.APP);
+    }
+
+    private static int uidOf(Context system, String name) {
         try {
-            return system.getPackageManager().getPackageUid(LinkContract.APP, 0);
+            return system.getPackageManager().getPackageUid(name, 0);
         } catch (PackageManager.NameNotFoundException gone) {
             return -1;
         }

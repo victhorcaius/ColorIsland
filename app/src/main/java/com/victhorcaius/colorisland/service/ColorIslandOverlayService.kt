@@ -32,6 +32,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import com.victhorcaius.colorisland.island.IslandView
 import com.victhorcaius.colorisland.island.IslandWorld
 import com.victhorcaius.colorisland.island.Rehearsal
 import com.victhorcaius.colorisland.island.Scene
+import com.victhorcaius.colorisland.island.ShelfCard
 import com.victhorcaius.colorisland.island.Stage
 import com.victhorcaius.colorisland.island.stripReach
 import com.victhorcaius.colorisland.island.touchArea
@@ -60,6 +62,12 @@ import com.victhorcaius.colorisland.model.IslandCover
 import com.victhorcaius.colorisland.model.IslandEvent
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
+import com.victhorcaius.colorisland.shelf.DragLook
+import com.victhorcaius.colorisland.shelf.DropSpot
+import com.victhorcaius.colorisland.shelf.LocalDrag
+import com.victhorcaius.colorisland.shelf.LocalShelf
+import com.victhorcaius.colorisland.shelf.PhoneShelf
+import com.victhorcaius.colorisland.shelf.Shelf
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.AppScreen
@@ -84,6 +92,8 @@ import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runCatchingLogged
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import dagger.hilt.android.AndroidEntryPoint
+import java.io.FileDescriptor
+import java.io.PrintWriter
 import javax.inject.Inject
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -144,6 +154,9 @@ class ColorIslandOverlayService : AccessibilityService() {
     /** The status bar according to the window list. */
     private val listedBar = MutableStateFlow(BarWatch.Listed.Unknown)
 
+    /** The status bar according to the island's own window, null until it has heard of it. */
+    private val seenBar = MutableStateFlow<Boolean?>(null)
+
     /** The user is at it: a card is open or a finger is on the island. */
     private val engaged = MutableStateFlow(false)
     private var finger = false
@@ -182,7 +195,10 @@ class ColorIslandOverlayService : AccessibilityService() {
                 this, owners,
                 onOutside = { if (!typing.value) brain.close() },
                 onBack = { setTyping(false) },
-                onOrigin = { x, y -> origin.value = x to y }
+                onOrigin = { x, y -> origin.value = x to y },
+                // Not believed before it has said once that there is one: a phone that never tells must not lose the island
+                onBar = { if (it || seenBar.value != null) seenBar.value = it },
+                onView = { spot.attach(it) }
             )
             awake.value = screen.inUse()
             quiet.value = DoNotDisturbState.isOn()
@@ -245,7 +261,12 @@ class ColorIslandOverlayService : AccessibilityService() {
     // ---- events in, scenes out
 
     private fun startBrain() {
-        collect("Events", combine(notificationRepository.notifications, settings, front, locked, quiet) { cards, s, app, lock, still ->
+        // It is there while something is on it, on its way to it or may be dragged to it
+        val shelf = combine(settings.map { it.shelf }, combine(Shelf.items, Shelf.coming, Shelf.news, Shelf.refused, dragged) { items, coming, news, no, drag ->
+            ShelfCard.of(items.size, news).takeIf { drag || no || coming > 0 || items.isNotEmpty() }
+        }) { on, card -> card.takeIf { on } }.distinctUntilChanged()
+        val all = combine(notificationRepository.notifications, shelf) { cards, tray -> if (tray == null) cards else cards + tray }
+        collect("Events", combine(all, settings, front, locked, quiet) { cards, s, app, lock, still ->
             if (wanted(s, still)) IslandFilter.visible(cards, s, app, lock) else emptyList()
         }.distinctUntilChanged()) { brain.show(it) }
 
@@ -255,6 +276,11 @@ class ColorIslandOverlayService : AccessibilityService() {
             notificationRepository.settleAutoExpand(key)
         }
 
+        // Shared to it from an app: it shows what has come
+        collect("Shelf", Shelf.news.drop(1)) {
+            if (!dragged.value) handler.postDelayed({ if (!destroyed) brain.open(ShelfCard.KEY) }, SHELF_MS)
+        }
+
         collect("Rules", combine(settings, turned, quiet) { s, _, _ -> s }) { s ->
             brain.rules = BrainRules(!s.idleTimeoutNever, s.idleTimeoutMs.toLong(), dot = turned.value, bubbles = s.bubbles, middle = s.middle, always = s.alwaysThere)
             UnlockScan.enabled = wanted(s, quiet.value) && s.isEventEnabled(IslandEvent.FACE_UNLOCK.id)
@@ -262,8 +288,13 @@ class ColorIslandOverlayService : AccessibilityService() {
         }
 
         // On its side the island goes with the status bar: it is there when the bar is, or while somebody is using it
-        val noBar = combine(turned, ModuleLink.bar, listedBar, engaged) { side, told, listed, used -> side && !BarWatch.shown(told, listed) && !used }
-        val outOfTheWay = combine(shadeOpen, noBar, fullscreen, locked, settings) { shade, side, full, lock, s ->
+        val listed = combine(listedBar, seenBar) { listed, seen -> if (seen == null) listed else if (seen) BarWatch.Listed.There else BarWatch.Listed.Gone }
+        val noBar = combine(turned, ModuleLink.bar, listed, engaged) { side, told, list, used -> side && !BarWatch.shown(told, list) && !used }
+        // Whoever is told does not have to look: the module first, then the island's own window, the list of windows last
+        val noBarUpright = combine(ModuleLink.bar, seenBar, fullscreen, turned) { told, seen, listed, side ->
+            !side && if (told != null) !told else if (seen != null) !seen else listed
+        }
+        val outOfTheWay = combine(shadeOpen, noBar, noBarUpright, locked, settings) { shade, side, full, lock, s ->
             shade || side || (full && s.hideInFullscreen && !lock) || (lock && !s.showOnLockScreen)
         }.combine(glowing) { out, eye -> out || eye }.combine(AppScreen.open) { out, own -> out || own }.distinctUntilChanged()
         collect("Cover", combine(outOfTheWay, combine(settings, quiet, ::wanted).distinctUntilChanged(), awake) { out, on, lit -> Triple(out, on, lit) }) { (out, on, lit) ->
@@ -277,10 +308,24 @@ class ColorIslandOverlayService : AccessibilityService() {
             setTyping(false)
             brain.close()
         }
-        collect("Bar", combine(turned, awake, ModuleLink.bar) { side, lit, told -> side && lit && told != false }.distinctUntilChanged()) {
+        collect("Bar", combine(turned, awake, ModuleLink.bar, seenBar) { side, lit, told, seen -> side && lit && told != false && seen == null }.distinctUntilChanged()) {
             barWatch.watch(it)
         }
+        // Only where neither the module nor the island's own window tells of the bar
+        collect(
+            "Fullscreen",
+            combine(combine(settings, combine(ModuleLink.bar, seenBar) { told, seen -> told == null && seen == null }) { s, untold -> untold && s.enabled && s.hideInFullscreen }, turned, locked, shadeOpen, awake) { on, side, lock, shade, lit ->
+                on && !side && !lock && !shade && lit
+            }.distinctUntilChanged()
+        ) { detector.watch(it) }
         collect("Hold", combine(turned, engaged) { side, used -> side && used }.distinctUntilChanged()) { ModuleLink.holdBar(it) }
+
+        // The module tells it the moment it changes; without it the list of windows is looked at, see lookAround
+        collect("Front", combine(ModuleLink.quiet, ModuleLink.front, locked) { on, app, lock -> if (on) (if (lock) "" else app.orEmpty()) else null }.distinctUntilChanged()) { app ->
+            if (app == null) return@collect lookSoon()
+            front.value = app.takeIf { it.isNotEmpty() && it != packageName }
+            if (app.isNotEmpty()) cameToFront(app)
+        }
 
         collect("Unlock", combine(UnlockScan.state, awake) { state, lit -> state to lit }) { (state, lit) ->
             when {
@@ -391,6 +436,7 @@ class ColorIslandOverlayService : AccessibilityService() {
                 handler.removeCallbacks(rehearse)
                 rehearsing.value = false
                 boost.stop()
+                spot.forget()
                 window.hide()
                 tellCover(null)
             }
@@ -434,6 +480,47 @@ class ColorIslandOverlayService : AccessibilityService() {
         } else boost.stop()
     }
 
+    // ---- the shelf
+
+    private val dragLook = DragLook()
+    private val shelfHost by lazy { PhoneShelf(this) }
+
+    /** Something that may leave its app is being dragged across the screen. */
+    private val dragged = MutableStateFlow(false)
+
+    private val spot = DropSpot(dragLook, object : DropSpot.Side {
+        override fun wanted() = ready && !destroyed && settings.value.enabled && settings.value.shelf && !locked.value
+
+        override fun begins() {
+            handler.removeCallbacks(small)
+            window.tall(true)
+            dragged.value = true
+            brain.offer(ShelfCard.KEY)
+            world.buzz(HapticKind.Swipe)
+        }
+
+        override fun inside(on: Boolean) {
+            if (on) world.buzz(HapticKind.Expand)
+            sailing = on
+            hurry()
+            sailing = false
+        }
+
+        override fun ends(dropped: Boolean) {
+            if (dropped) world.buzz(HapticKind.Lock)
+            brain.offer(null, taken = dropped)
+            dragged.value = false
+            touchFor(brain.scene.value, null)
+        }
+    })
+
+    /** Larger than the card: whoever drags something does not aim well. */
+    private fun dropArea(): Rect {
+        val f = frame.value
+        val d = f.density
+        return Rect((f.cardLeft - 8f * d).toInt(), 0, (f.cardLeft + f.cardWidth + 8f * d).toInt(), (f.cardTop + SHELF_REACH_DP * d).toInt())
+    }
+
     private var windowDue = false
 
     /** Android takes the window only once it has finished binding the service, which can be a moment after the settings are read. */
@@ -467,7 +554,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             rehearsing.value = false
             handler.postDelayed(small, REST_MS)
         }
-        IslandView(
+        CompositionLocalProvider(LocalShelf provides shelfHost, LocalDrag provides dragLook) { IslandView(
             scene, place, look,
             world, actions,
             onTyping = ::setTyping,
@@ -482,10 +569,11 @@ class ColorIslandOverlayService : AccessibilityService() {
                 handler.removeCallbacks(small)
                 if (stage != Stage.Card && stage != Stage.Unlock) handler.postDelayed(small, REST_MS)
             }
-        )
+        ) }
     }
 
     private fun touchFor(scene: Scene, goal: Extent?) {
+        if (dragged.value) return window.touchable(dropArea())
         val area = touchArea(scene, goal, frame.value) ?: return
         window.touchable(Rect(floor(area.left).toInt(), floor(area.top).toInt(), ceil(area.right).toInt(), ceil(area.bottom).toInt()))
     }
@@ -604,7 +692,7 @@ class ColorIslandOverlayService : AccessibilityService() {
     private var systemEvents: SystemEventReceiver? = null
     private var monitors: OverlayEventMonitors? = null
     private var torch: TorchWatch? = null
-    private var detector: FullscreenDetector? = null
+    private val detector by lazy { FullscreenDetector(this, getSystemService(WindowManager::class.java)) { fullscreen.value = it } }
 
     private fun listenToPhone() {
         screen.start()
@@ -645,13 +733,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         torch = TorchWatch(this, notificationRepository) { settings.value }.also { it.start() }
         monitors = OverlayEventMonitors(
             context = this, scope = scope, repository = notificationRepository, settings = { settings.value },
-            shadeOpen = shadeOpen, isVolumeCardExpanded = { openMode() == IslandMode.Volume }
-        ).also { it.start() }
-        detector = FullscreenDetector(
-            service = this, windowManager = getSystemService(WindowManager::class.java),
-            wanted = { !destroyed && settings.value.enabled && settings.value.hideInFullscreen },
-            eligible = { !turned.value && !locked.value && !shadeOpen.value && awake.value },
-            onChange = { fullscreen.value = it }
+            shadeOpen = shadeOpen, awake = awake, isVolumeCardExpanded = { openMode() == IslandMode.Volume }
         ).also { it.start() }
     }
 
@@ -678,23 +760,33 @@ class ColorIslandOverlayService : AccessibilityService() {
     private val screenSide by lazy { SideThread("screen") }
     private val frontSide by lazy { SideThread("front-app") }
 
-    /** Looks at the window list again for everything that needs it. Never on this thread, see [SideThread]. */
+    /**
+     * Looks at the window list again for everything that needs it, and only once for all of them: Android has to go through all
+     * its windows each time. Never on this thread, see [SideThread].
+     */
     private fun lookAround() {
-        if (destroyed || !ready) return
+        if (destroyed || !ready || !awake.value) return
         lastLook = SystemClock.elapsedRealtime()
         shadeSide.ask {
             val lock = keyguardUp()
-            val open = shade.read(lock, windows.orEmpty())
+            val list = windows.orEmpty()
+            val open = shade.read(lock, list)
+            barWatch.read(list)
             handler.post {
                 if (destroyed) return@post
                 if (awake.value) locked.value = lock
                 if (open != null) shade.take(open)
             }
+            if (!ModuleLink.quiet.value) frontSide.ask {
+                val app = if (lock) null else frontApp.read(list)
+                handler.post { if (!destroyed && !ModuleLink.quiet.value) front.value = app }
+            }
         }
-        frontSide.ask {
-            val app = if (keyguardUp()) null else frontApp.read(windows.orEmpty())
-            handler.post { if (!destroyed) front.value = app }
-        }
+    }
+
+    /** A recorder that opens only because one of its buttons was pressed is closed again. */
+    private fun cameToFront(app: String) {
+        if (SilentActionGuard.consume(app)) handler.postDelayed({ if (!destroyed) performGlobalAction(GLOBAL_ACTION_BACK) }, SILENT_BACK_MS)
     }
 
     /** Now, or a moment later when it was read just before; and again once an animation will have ended. */
@@ -716,13 +808,10 @@ class ColorIslandOverlayService : AccessibilityService() {
             val type = event.eventType
             val from = event.packageName?.toString()
             lookAtScreenSoon()
-            detector?.refresh()
-            barWatch.refresh()
+            detector.refresh()
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && from != null && from != packageName) {
                 frontApp.opened(from)
-                if (SilentActionGuard.consume(from)) {
-                    handler.postDelayed({ if (!destroyed) performGlobalAction(GLOBAL_ACTION_BACK) }, SILENT_BACK_MS)
-                }
+                cameToFront(from)
             }
             lookSoon()
         }
@@ -742,13 +831,17 @@ class ColorIslandOverlayService : AccessibilityService() {
         // A throw in here would make Android switch the service off
         runCatchingLogged(TAG, "Configuration not handled") {
             if (!ready) return@runCatchingLogged
-            detector?.holdForRotation()
+            detector.holdForRotation()
             turned.value = landscape(newConfig)
             screenChange.value++
         }
     }
 
     // ---- being there
+
+    override fun dump(fd: FileDescriptor?, writer: PrintWriter?, args: Array<out String>?) {
+        writer?.println(told())
+    }
 
     /** For a bug report. */
     private fun told(): String {
@@ -758,7 +851,8 @@ class ColorIslandOverlayService : AccessibilityService() {
             "asleep" to !awake.value, "locked" to locked.value, "sideways" to turned.value, "fullscreen" to fullscreen.value,
             "shade" to shadeOpen.value, "camera" to glowing.value, "app open" to AppScreen.open.value, "dnd" to quiet.value, "stale" to stale
         ).filter { it.second }.joinToString { it.first }
-        return "${scene.stage}, ${notificationRepository.notifications.value.size} cards, window ${if (window.shown) "on" else "off"}, [$out]"
+        val bar = "bar ${ModuleLink.bar.value ?: seenBar.value ?: "untold"}"
+        return "${scene.stage}, ${notificationRepository.notifications.value.size} cards, window ${if (window.shown) "on" else "off"}, $bar, [$out]"
     }
 
     override fun onServiceConnected() {
@@ -779,7 +873,6 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         OverlayCare.connected(false)
-        detector?.stop()
         AppLogRecorder.w(TAG, "overlay service unbound by the system")
         return true
     }
@@ -791,7 +884,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         OverlayCare.connected(false)
         SystemAnimScale.stop(this)
         handler.removeCallbacksAndMessages(null)
-        detector?.stop()
+        detector.stop()
         torch?.stop()
         monitors?.stop()
         if (ready) {
@@ -864,5 +957,11 @@ class ColorIslandOverlayService : AccessibilityService() {
 
         private const val LOOK_AGAIN_MS = 450L
         private const val SILENT_BACK_MS = 250L
+
+        /** The card is in the list of events by then. */
+        private const val SHELF_MS = 60L
+
+        /** From the upper edge of the card. */
+        private const val SHELF_REACH_DP = 190f
     }
 }

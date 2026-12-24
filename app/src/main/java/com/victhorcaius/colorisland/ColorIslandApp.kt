@@ -12,8 +12,10 @@ import android.os.Build
 import com.victhorcaius.colorisland.data.ColorIslandSettingsRepository
 import com.victhorcaius.colorisland.service.ListenerCare
 import com.victhorcaius.colorisland.service.OverlayCare
+import com.victhorcaius.colorisland.shelf.Shelf
 import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppLogRecorder
+import com.victhorcaius.colorisland.util.DeepReader
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.LyricOffsets
@@ -48,6 +50,7 @@ class ColorIslandApp : Application() {
         LyricOffsets.start(this)
         installCrashLogger()
         bypassHiddenApis()
+        Shelf.start(this, DeepReader::read)
         ModuleLink.side = ListenerCare
         ModuleLink.start(this, settingsRepository, appScope)
         OverlayCare.start(this) {

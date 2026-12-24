@@ -77,6 +77,8 @@ internal object Keys {
     val BlockPopups = booleanPreferencesKey("block_system_popups")
     val KeepAlive = booleanPreferencesKey("keep_alive")
     val StockOff = booleanPreferencesKey("stock_island_off")
+    val QuietAccess = booleanPreferencesKey("quiet_access")
+    val Shelf = booleanPreferencesKey("shelf")
     val Theme = stringPreferencesKey("theme_mode")
     val RecordLogs = booleanPreferencesKey("record_logs")
 }
@@ -116,6 +118,8 @@ internal fun readSettings(p: Preferences): ColorIslandSettings {
         blockSystemPopups = p[Keys.BlockPopups] ?: d.blockSystemPopups,
         keepAlive = p[Keys.KeepAlive] ?: d.keepAlive,
         stockIslandOff = p[Keys.StockOff] ?: d.stockIslandOff,
+        quietAccess = p[Keys.QuietAccess] ?: d.quietAccess,
+        shelf = p[Keys.Shelf] ?: d.shelf,
         themeMode = p[Keys.Theme] ?: d.themeMode,
         recordLogs = p[Keys.RecordLogs] ?: d.recordLogs
     )
@@ -155,6 +159,8 @@ internal fun writeSettings(p: MutablePreferences, s: ColorIslandSettings) {
     p[Keys.BlockPopups] = s.blockSystemPopups
     p[Keys.KeepAlive] = s.keepAlive
     p[Keys.StockOff] = s.stockIslandOff
+    p[Keys.QuietAccess] = s.quietAccess
+    p[Keys.Shelf] = s.shelf
     p[Keys.Theme] = s.themeMode
     p[Keys.RecordLogs] = s.recordLogs
 }

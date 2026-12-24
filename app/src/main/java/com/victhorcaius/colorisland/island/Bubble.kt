@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import kotlin.math.PI
 import kotlin.math.cos
@@ -104,7 +105,7 @@ internal fun Bubble(card: IslandNotification?, blob: Blob, out: Animatable<Float
 @Composable
 private fun BubbleSign(card: IslandNotification, size: Dp) {
     val picture = pictureOf(card)
-    if (picture != null) CapsulePicture(card, picture, size * 0.70f, round = true) else LeftSign(card, signOf(card), size * 0.58f)
+    if (picture != null) CapsulePicture(card, picture, size * 0.70f, round = true) else LeftSign(card, signOf(card), size * if (card.mode == IslandMode.Shelf) 0.68f else 0.58f)
 }
 
 private fun bubbleRadius(frame: IslandFrame, p: Float) = frame.capsuleHeight / 2f * (0.72f + 0.28f * p.coerceIn(0f, 1f))

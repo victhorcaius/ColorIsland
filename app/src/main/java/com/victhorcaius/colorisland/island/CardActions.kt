@@ -115,7 +115,7 @@ open class CardActions(private val context: Context, private val repository: INo
     }
 
     /** Whether [openApp] has anything to open. */
-    fun opensSomething(card: IslandNotification): Boolean = card.contentIntent != null || card.mode != IslandMode.Flashlight
+    fun opensSomething(card: IslandNotification): Boolean = card.contentIntent != null || card.mode != IslandMode.Flashlight && card.mode != IslandMode.Shelf
 
     /** Opens what the card is about. Blocking: the system answers only when it has begun to start the app. */
     fun openApp(card: IslandNotification) {

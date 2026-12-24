@@ -128,6 +128,7 @@ import com.victhorcaius.colorisland.island.Swiped
 import com.victhorcaius.colorisland.island.touchArea
 import com.victhorcaius.colorisland.model.DndChoice
 import com.victhorcaius.colorisland.model.IslandNotification
+import com.victhorcaius.colorisland.shelf.LocalShelf
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.HapticKind
 import com.victhorcaius.colorisland.util.HapticStrength
@@ -424,7 +425,7 @@ private fun PhoneScreen(
     }
     Box(Modifier.fillMaxSize()) {
         StatusBar(phone, side, state.bar, deck, covers.takeIf { s.hideIconsBehindIsland }, s)
-        CompositionLocalProvider(LocalGlass provides ClearGlass) {
+        CompositionLocalProvider(LocalGlass provides ClearGlass, LocalShelf provides deck.shelf) {
             IslandView(
                 scene, frame, look, world, deck.actions, onTyping = ::type,
                 eye = when {

@@ -111,6 +111,10 @@ internal fun IslandTab(editor: SettingsEditor, deck: DemoDeck, gate: Gate) {
         }
     }
 
+    Group(stringResource(R.string.shelf_title)) {
+        SwitchRow(stringResource(R.string.shelf_switch), s.shelf, { on -> set { it.copy(shelf = on) } }, note = stringResource(R.string.shelf_note))
+    }
+
     Group(stringResource(R.string.bar_title)) {
         SwitchRow(
             stringResource(R.string.hide_icons), s.hideIconsBehindIsland, { on -> set { it.copy(hideIconsBehindIsland = on) } },

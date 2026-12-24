@@ -21,6 +21,7 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceControl
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityManager
@@ -55,7 +56,11 @@ internal class IslandWindow(
     /** Back, while the island has the keyboard. */
     private val onBack: () -> Unit,
     /** Where the window's own corner is on the screen, px. */
-    private val onOrigin: (x: Int, y: Int) -> Unit
+    private val onOrigin: (x: Int, y: Int) -> Unit,
+    /** Whether there is a status bar, told by Android whenever that changes: nobody has to ask again and again. */
+    private val onBar: (Boolean) -> Unit,
+    /** The view everything is in, before it is on the screen. */
+    private val onView: (View) -> Unit
 ) {
     private val manager = service.getSystemService(WindowManager::class.java)
     private var view: IslandHostView? = null
@@ -90,6 +95,11 @@ internal class IslandWindow(
                 val at = IntArray(2)
                 v.getLocationOnScreen(at)
                 onOrigin(at[0], at[1])
+            }
+            onView(this)
+            setOnApplyWindowInsetsListener { v, insets ->
+                onBar(insets.isVisible(WindowInsets.Type.statusBars()))
+                v.onApplyWindowInsets(insets)
             }
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = pushRegion()

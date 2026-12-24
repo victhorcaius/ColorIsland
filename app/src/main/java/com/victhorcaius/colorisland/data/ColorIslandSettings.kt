@@ -51,6 +51,9 @@ data class ColorIslandSettings(
     /** Who has the middle before others, the first one first. The rest stands in the bubbles. */
     val middle: List<MiddleKind> = MiddleKind.DEFAULT,
 
+    /** What is dragged onto the island stays there, see [com.victhorcaius.colorisland.shelf.Shelf]. */
+    val shelf: Boolean = true,
+
     /** Covers turn while the music plays. */
     val spinCover: Boolean = true,
 
@@ -76,6 +79,9 @@ data class ColorIslandSettings(
     val keepAlive: Boolean = true,
     /** ColorOS's own capsule and live alerts are off while the island is on. */
     val stockIslandOff: Boolean = true,
+
+    /** The module keeps the other apps from working for the island's accessibility service. */
+    val quietAccess: Boolean = true,
 
     // ---- the app
     /** "system", "light" or "dark" */

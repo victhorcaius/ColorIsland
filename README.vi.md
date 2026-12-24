@@ -27,6 +27,8 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
   tiếp ở mỗi phía. Vuốt quá cái cuối cùng thì đảo chui hẳn ra sau camera, không để lại gì nên không ám màn
 - Khi mở, các việc khác xếp bên dưới thẻ đầu, vừa màn hình bao nhiêu hiện bấy nhiêu; dòng cuối cho biết còn mấy cái nữa và
   chạm vào là xem tiếp
+- Khay tạm trên đảo: kéo ảnh, sticker, video, văn bản, liên kết hay tệp từ app nào cho kéo rồi thả lên đảo, tối đa 5 mục cùng
+  lúc. Chạm để chép, giữ để kéo ra app khác. App nào không cho kéo thì bấm chia sẻ rồi chọn *Khay trên đảo*
 - Tin nhắn mới tự mở thành thẻ (tắt được). Cùng một app nhắn liên tiếp thì từ tin thứ hai thẻ gọn hơn; khi bật Không làm phiền
   thì tin chỉ hiện nhỏ, hoặc tắt hẳn đảo
 - Tắt đảo gốc và Live Alerts của ColorOS khi đang chạy, ẩn icon thanh trạng thái nằm sau đảo
@@ -39,6 +41,7 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
   Lời của bản thu khác được dời cho khớp với video; nếu vẫn lệch, nút cạnh câu hát trên thẻ mở cho bạn chỉ chỗ câu bắt đầu
 - Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ. Khi tắt tự ẩn, bạn có thể cho đảo hiện cả lúc không có thông báo: một thanh đen
   quanh camera, vuốt ẩn được như thông báo bình thường
+- Đảo chạy bằng dịch vụ trợ năng nhưng các app khác không phải làm thêm việc vì nó, phần module lo chuyện này (tắt được)
 - Tắt được kính mờ, phát sáng và làm nhoè: đảo về nền đen tuyền, nhẹ hơn cho máy yếu
 - Ở camera đảo giữ một kích thước dù đang hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ

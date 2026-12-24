@@ -147,6 +147,11 @@ internal fun SystemTab(
             { on -> setInSystem { it.copy(keepAlive = on) } },
             note = if (gate.module.connected) stringResource(R.string.keep_alive_note) else needs
         )
+        SwitchRow(
+            stringResource(R.string.quiet_access), settings.quietAccess,
+            { on -> setInSystem { it.copy(quietAccess = on) } },
+            note = if (gate.module.server) stringResource(R.string.quiet_access_note) else needs
+        )
         LinkRow(stringResource(R.string.restart_open), Icons.Rounded.RestartAlt, onClick = onRestart)
     }
 

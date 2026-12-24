@@ -33,6 +33,8 @@ object IslandFilter {
         val event = IslandEvent.forNotification(card)
         when {
             event != null && !settings.isEventEnabled(event.id) -> false
+            // Nobody but the user is to see what is on it
+            locked && card.mode == IslandMode.Shelf -> false
             locked && settings.hideAllOnLockScreen && event != IslandEvent.CALL -> false
             else -> !inOwnApp(card, front)
         }

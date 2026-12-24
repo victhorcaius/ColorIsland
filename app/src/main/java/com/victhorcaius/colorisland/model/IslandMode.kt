@@ -24,5 +24,8 @@ enum class IslandMode {
     Timer,
     Stopwatch,
     CallEnded,
-    Volume
+    Volume,
+
+    /** What the user has dragged onto the island. */
+    Shelf
 }

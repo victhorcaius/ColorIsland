@@ -19,7 +19,7 @@ public final class LinkContract {
      * Raised whenever the hooks change. They read it when they load, so an app updated since then sees that they are older
      * than itself and need a restart; an update of the app alone needs none.
      */
-    public static final int VERSION = 5;
+    public static final int VERSION = 6;
     public static final String OVERLAY_SERVICE = "com.victhorcaius.colorisland.service.ColorIslandOverlayService";
 
     public static final String LISTENER_SERVICE =
@@ -68,6 +68,11 @@ public final class LinkContract {
     public static final int TX_BAR = 13;
     /** App to system UI: 1 while a status bar that was swiped in has to stay. */
     public static final int TX_HOLD_BAR = 14;
+
+    /** App to system server: its binder, then 1 to keep the other apps from hearing of its accessibility service. Answers 1 when done. */
+    public static final int TX_QUIET = 15;
+    /** System server to app: the package of the app that has just come to the front, while TX_QUIET is on. */
+    public static final int TX_FRONT = 16;
 
     /** Tag of the app's own sample notification, the only one of its own it shows on the island. */
     public static final String DEMO_TAG = "colorisland_demo";

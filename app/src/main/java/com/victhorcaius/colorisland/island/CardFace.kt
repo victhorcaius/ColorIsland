@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +75,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -166,6 +168,7 @@ private fun CardBody(card: IslandNotification, stage: CardStage, modifier: Modif
         when {
             stage.private && card.mode == IslandMode.Notification -> PrivateBody(card)
             music -> MusicBody(card, stage)
+            card.mode == IslandMode.Shelf -> ShelfBody(stage)
             card.mode == IslandMode.IncomingCall || card.mode == IslandMode.CallEnded -> CallBody(card, stage)
             card.mode == IslandMode.Notification -> MessageBody(card, stage)
             card.mode in ClockModes -> ClockBody(card, stage)
@@ -720,7 +723,7 @@ private fun StateBody(card: IslandNotification, stage: CardStage) {
 // ---- buttons
 
 @Composable
-private fun Buttons(above: Dp = 14.dp, content: @Composable RowScope.() -> Unit) =
+internal fun Buttons(above: Dp = 14.dp, content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().padding(top = above), Arrangement.spacedBy(8.dp), content = content)
 
 @Composable
@@ -731,9 +734,30 @@ private fun RowScope.ActionPill(card: IslandNotification, action: IslandNotifica
     }
 
 @Composable
-private fun RowScope.Pill(label: String, color: Color = Ink.Pane, onClick: () -> Unit) {
+internal fun RowScope.Pill(label: String, color: Color = Ink.Pane, onClick: () -> Unit) {
     Pressable(
         onClick, Modifier.weight(1f, fill = true).height(42.dp).clip(CircleShape).background(color).padding(horizontal = 12.dp)
+    ) { Line(label, 14.5.sp) }
+}
+
+/** Pressed for a moment it does what it says, for whatever then goes along with the finger. */
+@Composable
+internal fun RowScope.HoldPill(label: String, onHold: () -> Unit) {
+    val act by rememberUpdatedState(onHold)
+    var pressed by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (pressed) 0.93f else 1f, spring(0.5f, 620f), label = "hold")
+    Box(
+        Modifier.weight(1f, fill = true).graphicsLayer { scaleX = scale; scaleY = scale }.height(42.dp).clip(CircleShape).background(Ink.Press)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    pressed = true
+                    var held = true
+                    val up = withTimeoutOrNull(180L) { waitForUpOrCancellation().also { held = false } }
+                    pressed = false
+                    if (held) act() else up?.consume()
+                }
+            }.padding(horizontal = 12.dp), Alignment.Center
     ) { Line(label, 14.5.sp) }
 }
 

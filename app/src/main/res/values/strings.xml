@@ -282,4 +282,11 @@
     <string name="effects">Rich effects</string>
     <string name="effects_note">Frosted glass, glow and blur while things move.</string>
     <string name="effects_off_note">Pure black and simple graphics, easier on slower phones.</string>
+    <string name="quiet_access">Spare the other apps</string>
+    <string name="quiet_access_note">Other apps no longer do extra work for the island\'s accessibility service, so the phone stays cooler and smoother. Restart the phone after an update.</string>
+    <string name="shelf_title">Shelf</string>
+    <string name="shelf_switch">Drag things onto the island</string>
+    <string name="shelf_note">Drag pictures, videos, text, stickers or files up to the island to keep up to 5 of them, then drag them into another app. Where an app lets nothing be dragged, use its Share button.</string>
+    <string name="shelf_share">Island shelf</string>
+    <string name="demo_shelf">Shelf</string>
 </resources>

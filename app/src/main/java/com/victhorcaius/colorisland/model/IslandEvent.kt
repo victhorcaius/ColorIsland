@@ -109,7 +109,7 @@ enum class IslandEvent(val id: String, val label: String, val shortLabel: String
         }
 
         fun forNotification(n: IslandNotification): IslandEvent? = when (n.mode) {
-            IslandMode.Empty -> null
+            IslandMode.Empty, IslandMode.Shelf -> null
             IslandMode.Notification -> NOTIFICATION
             IslandMode.IncomingCall -> CALL
             IslandMode.CallEnded -> CALL_ENDED
