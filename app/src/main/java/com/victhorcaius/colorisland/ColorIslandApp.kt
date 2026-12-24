@@ -19,6 +19,7 @@ import com.victhorcaius.colorisland.util.BarLink
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.LyricOffsets
+import com.victhorcaius.colorisland.util.StockIsland
 import com.victhorcaius.colorisland.util.isOverlayAccessibilityServiceEnabled
 import com.victhorcaius.colorisland.util.quietly
 import dagger.hilt.android.HiltAndroidApp
@@ -47,6 +48,7 @@ class ColorIslandApp : Application() {
         bypassHiddenApis()
         ShellLink.start(this)
         BarLink.start(this, settingsRepository, appScope)
+        StockIsland.start(this, settingsRepository, appScope)
         OverlayCare.start(this) {
             val settings = settingsRepository.settings.first()
             // Whoever switched the service off in Android itself is only overruled when the app is to be kept running

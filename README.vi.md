@@ -35,9 +35,9 @@ cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 15 đ
 - Lời bài hát trong một giọt kính ngay dưới đảo, luôn hiện khi nhạc phát, từng chữ sáng lên như karaoke theo màu ảnh bìa; một
   dòng hoặc kèm dòng sau. Lúc nhạc dạo là ba chấm đầy dần. Dùng được với mọi trình phát, cả YouTube, cho bài tìm được lời.
   Lời của bản thu khác được dời cho khớp với video; nếu vẫn lệch, nút cạnh câu hát trên thẻ mở cho bạn chỉ chỗ câu bắt đầu
-- Không có thông báo thì đảo vẫn ở đó, là viên đen tuyền quanh camera (tắt được). Ở camera đảo luôn giữ đúng một kích thước dù đang
-  hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
-- Nội dung tự ẩn sau thời gian bạn chọn, hoặc không bao giờ
+- Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ. Khi tắt tự ẩn, bạn có thể cho đảo hiện cả lúc không có thông báo: một thanh đen
+  quanh camera, vuốt ẩn được như thông báo bình thường
+- Ở camera đảo giữ một kích thước dù đang hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
   loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo
 - Tiếng Anh và tiếng Việt
@@ -52,7 +52,8 @@ cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 15 đ
 | Icon phía sau đảo | ẩn theo cả nhóm, không ẩn được từng cái |
 | Thông báo nổi của máy | chặn cho tất cả app, hoặc không chặn |
 | Animation mở khoá khuôn mặt, vân tay | không làm được khi không có root |
-| Đảo có sẵn của hãng | vẫn còn, bạn tắt trong cài đặt của máy nếu máy cho tắt |
+| Đảo gốc của ColorOS | tắt được trong app, làm cho ColorOS 15 |
+| Đảo có sẵn của hãng khác | vẫn còn, bạn tắt trong cài đặt của máy nếu máy cho tắt |
 
 Hợp nhất với máy có camera đục lỗ gần giữa màn hình. Máy không có lỗ hoặc lỗ ở góc thì đảo nằm giữa thanh trạng thái; vị trí và
 kích thước chỉnh được trong app. Phần kết nối với máy mới được thử trên Android 11 trong máy ảo, các máy và phiên bản khác còn
@@ -74,7 +75,8 @@ ghép nối lại. Trước lúc đó đảo vẫn chạy, chỉ là icon và th
 Máy Xiaomi cần bật thêm *Gỡ lỗi USB (Cài đặt bảo mật)*, máy OPPO, OnePlus, realme bật *Tắt giám sát quyền*, đều trong Tuỳ chọn nhà
 phát triển.
 
-**Khi gỡ cài đặt**, hãy vào *Hệ thống → Gỡ ColorIsland* trong app. Icon, thông báo nổi và các cài đặt gỡ lỗi sẽ trở lại như cũ.
+**Khi gỡ cài đặt**, hãy vào *Hệ thống → Gỡ ColorIsland* trong app. Icon, thông báo nổi, các cài đặt
+gỡ lỗi và đảo gốc của ColorOS sẽ trở lại như cũ. Nếu lỡ mất đảo gốc: `adb shell pm enable com.oplus.systemui.plugins`.
 
 **Cập nhật và nhật ký thay đổi** nằm trong tab Hệ thống. App không tự kiểm tra ngầm, chỉ khi bạn bấm nút. Bản mới chỉ được cài
 nếu ký cùng khoá với app đang dùng.

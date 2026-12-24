@@ -31,7 +31,7 @@ enum class Stage {
     Dot,
     Capsule,
 
-    /** Nothing is going on, or it is put away for now, and still the island is there: the capsule, plain black. */
+    /** Nothing is going on, and still the island is there: the capsule, plain black. */
     Plain,
     Card,
 
@@ -83,7 +83,7 @@ data class BrainRules(
     val bubbles: Int = 2,
     /** Who has the middle before others; whatever is not in here comes last and all alike. */
     val middle: List<MiddleKind> = MiddleKind.DEFAULT,
-    /** Without anything to show it stays as [Stage.Plain], upright at least. */
+    /** Without anything to show it stays as [Stage.Plain], upright at least and only as long as nothing hides by itself. */
     val always: Boolean = false
 )
 
@@ -118,7 +118,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     /** The user has sent the island away, not the timer. */
     private var sentAway = false
 
-    /** The same for the plain island. The next news brings it back. */
+    /** The same for the plain island: whoever has put the island away does not want it back only because an event has ended. */
     private var plainAway = false
     private var focus: String? = null
 
@@ -293,7 +293,7 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
     fun tap() {
         when (_scene.value.stage) {
             Stage.Capsule -> openNow()
-            Stage.Hidden, Stage.Dot, Stage.Plain -> if (away.isNotEmpty() && !covered && !aside) {
+            Stage.Hidden, Stage.Dot -> if (away.isNotEmpty() && !covered && !aside) {
                 bringBack()
                 openNow()
             } else reveal()
@@ -564,9 +564,11 @@ class IslandBrain(private val scope: CoroutineScope, private val clock: () -> Lo
                 val first = firstOf(waiting)
                 val behind = if (first == null) emptyList() else listOf(first) + othersThan(first, waiting)
                 when {
+                    first != null -> Scene(if (rules.dot) Stage.Dot else Stage.Hidden, behind = behind)
                     // On its side there is no lens in the middle that it could be around
-                    rules.always && !rules.dot -> if (plainAway) Scene(Stage.Hidden, behind = behind, bare = true) else Scene(Stage.Plain, behind = behind)
-                    else -> Scene(if (first != null && rules.dot) Stage.Dot else Stage.Hidden, behind = behind)
+                    !rules.always || rules.autoHide || rules.dot -> Scene(Stage.Hidden)
+                    plainAway -> Scene(Stage.Hidden, bare = true)
+                    else -> Scene(Stage.Plain)
                 }
             }
         }

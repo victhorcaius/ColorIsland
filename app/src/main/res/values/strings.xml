@@ -50,9 +50,9 @@
     <string name="sample_timer">04:59</string>
     <string name="sample_battery">82%</string>
     <string name="sample_name">Anna</string>
-    <string name="hide_title">When idle</string>
+    <string name="hide_title">Auto-hide</string>
     <string name="hide_auto">Hide the island by itself</string>
-    <string name="hide_auto_note">When off, the island never leaves by itself. Only flashes such as a changed ring mode still last a few seconds.</string>
+    <string name="hide_auto_note">When off, the island never leaves by itself and you can have it there all the time. Only flashes such as a changed ring mode still last a few seconds.</string>
     <string name="hide_after">Hide after</string>
     <string name="seconds">%1$d s</string>
     <string name="motion_title">Motion</string>
@@ -228,8 +228,7 @@
     <string name="place_width">Width</string>
     <string name="place_height">Height</string>
     <string name="always_there">Always show the island</string>
-    <string name="always_there_note">With nothing going on it is a plain black shape around the camera. Swipe sideways to put it away and again to bring it back.</string>
-    <string name="hide_auto_plain">What is on the island goes after this time and the black shape stays. Tap it to look again.</string>
+    <string name="always_there_note">Without notifications there is a plain black bar around the camera. Swipe it away like any other.</string>
     <string name="setup_link">Wireless debugging</string>
     <string name="link_on">Connected.</string>
     <string name="link_on_for_now">Connected, but only until the Wi-Fi goes off.</string>
@@ -281,4 +280,12 @@
     <string name="hint_oppo">On OPPO, OnePlus and realme phones: turn on \"Disable permission monitoring\" in Developer options, then grant again.</string>
     <string name="needs_shell">Needs the connection to wireless debugging.</string>
     <string name="link_forgotten">The phone does not know the app any more (Android 11 and 12 forget it with each restart). Pair once more, the permissions stay.</string>
+    <string name="stock_title">The island of ColorOS</string>
+    <string name="stock_off">Turn off the stock island (Live Alerts)</string>
+    <string name="stock_off_note">So that the two do not lie on top of each other. It is back when you turn ColorIsland off or remove it.</string>
+    <string name="stock_refused">The phone does not allow it. Try turning Live Alerts off in the settings of the phone.</string>
+    <string name="stock_step_note">This phone has an island of its own (Live Alerts) and the two would lie on top of each other. Turn it off while ColorIsland runs?</string>
+    <string name="stock_do">Turn it off</string>
+    <string name="stock_chosen">It is off while ColorIsland runs.</string>
+    <string name="uninstall_connect">The stock island is off. Connect to wireless debugging first so that the app can turn it on again, or press once more to uninstall anyway.</string>
 </resources>

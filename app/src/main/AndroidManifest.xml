@@ -50,6 +50,8 @@
         <package android:name="com.agupta07505.smartisland" />
         <package android:name="com.agupta07505.smartisland.root" />
         <package android:name="com.android.systemui" />
+        <!-- The island ColorOS has itself, see util/StockIsland.kt. -->
+        <package android:name="com.oplus.systemui.plugins" />
         <package android:name="com.libremobileos.freeform" />
         <!-- Settings pages (hotspot, Wi-Fi). -->
         <package android:name="com.android.settings" />

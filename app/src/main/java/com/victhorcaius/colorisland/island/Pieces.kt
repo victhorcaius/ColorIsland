@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -124,9 +123,9 @@ internal fun Picture(bitmap: Bitmap?, size: Dp, shape: Shape = CircleShape, modi
 /** A cover without the black bars that a still from a video brings along. */
 @Composable
 internal fun CoverImage(bitmap: Bitmap, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
-    val area by produceState(Letterbox.known(bitmap), bitmap) {
-        value = Letterbox.known(bitmap) ?: withContext(Dispatchers.Default) { Letterbox.area(bitmap) }
-    }
+    // Each cover has its own: what was cut from the one before may lie outside of a smaller one
+    var area by remember(bitmap) { mutableStateOf(Letterbox.known(bitmap)) }
+    LaunchedEffect(bitmap) { if (area == null) area = withContext(Dispatchers.Default) { Letterbox.area(bitmap) } }
     val image = remember(bitmap) { bitmap.takeUnless { it.isRecycled }?.let { quietly { it.asImageBitmap() } } } ?: return
     val painter = remember(image, area) {
         area?.let { BitmapPainter(image, IntOffset(it.left, it.top), IntSize(it.width, it.height)) } ?: BitmapPainter(image)

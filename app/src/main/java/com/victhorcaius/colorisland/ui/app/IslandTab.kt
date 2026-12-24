@@ -121,13 +121,16 @@ internal fun IslandTab(editor: SettingsEditor, deck: DemoDeck, gate: Gate) {
 
     Group(stringResource(R.string.hide_title)) {
         SwitchRow(
-            stringResource(R.string.always_there), s.alwaysThere, { on -> set { it.copy(alwaysThere = on) } },
-            note = stringResource(R.string.always_there_note)
-        )
-        SwitchRow(
             stringResource(R.string.hide_auto), !s.idleTimeoutNever, { on -> set { it.copy(idleTimeoutNever = !on) } },
-            note = stringResource(if (s.alwaysThere && !s.idleTimeoutNever) R.string.hide_auto_plain else R.string.hide_auto_note)
+            note = stringResource(R.string.hide_auto_note)
         )
+        // Either it goes by itself, or it can be there all the time
+        Unfolds(s.idleTimeoutNever) {
+            SwitchRow(
+                stringResource(R.string.always_there), s.alwaysThere, { on -> set { it.copy(alwaysThere = on) } },
+                note = stringResource(R.string.always_there_note)
+            )
+        }
         Unfolds(!s.idleTimeoutNever) {
             val seconds = (s.idleTimeoutMs + 500) / 1000
             val step = HideSteps.indices.minBy { abs(HideSteps[it] - seconds) }

@@ -60,6 +60,7 @@ import com.victhorcaius.colorisland.util.AppLanguage
 import com.victhorcaius.colorisland.util.AppUpdates
 import com.victhorcaius.colorisland.util.DemoNotification
 import com.victhorcaius.colorisland.util.NeighbourApps
+import com.victhorcaius.colorisland.util.StockIsland
 import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -125,6 +126,14 @@ internal fun SystemTab(
         LinkRow(stringResource(R.string.setup_again), Icons.Rounded.RestartAlt, onClick = onSetup)
     }
 
+    if (remember { StockIsland.there(context) }) Group(stringResource(R.string.stock_title)) {
+        val refused by StockIsland.refused.collectAsState()
+        SwitchRow(
+            stringResource(R.string.stock_off), settings.stockIslandOff, { on -> editor.atOnce { it.copy(stockIslandOff = on) } },
+            note = stringResource(if (!gate.linked) R.string.needs_shell else if (refused) R.string.stock_refused else R.string.stock_off_note)
+        )
+    }
+
     Group(stringResource(R.string.look_title)) {
         ChoiceBar(
             listOf(
@@ -147,8 +156,13 @@ internal fun SystemTab(
             copied = true
             scope.launch { delay(2_000L); copied = false }
         }
-        LinkRow(stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline, stringResource(R.string.uninstall_note), tint = c.bad) {
-            scope.launch {
+        // Without the shell nobody can give the stock island back, and without the app nobody would
+        var warned by remember { mutableStateOf(false) }
+        LinkRow(
+            stringResource(R.string.uninstall), Icons.Rounded.DeleteOutline,
+            stringResource(if (warned) R.string.uninstall_connect else R.string.uninstall_note), tint = c.bad
+        ) {
+            if (!gate.linked && !warned && StockIsland.isOff(context)) warned = true else scope.launch {
                 // Off first: the phone has its icons and pop-ups back before the app goes
                 editor.atOnce { it.copy(enabled = false) }
                 AppUpdates.cleanUp(context)

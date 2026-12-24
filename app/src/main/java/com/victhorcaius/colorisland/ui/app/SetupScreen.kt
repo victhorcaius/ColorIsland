@@ -82,6 +82,7 @@ import com.victhorcaius.colorisland.adb.WrongCode
 import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
 import com.victhorcaius.colorisland.util.NeighbourApps
+import com.victhorcaius.colorisland.util.StockIsland
 import com.victhorcaius.colorisland.util.quietly
 import java.io.IOException
 import kotlinx.coroutines.delay
@@ -91,7 +92,7 @@ private enum class Step { Busy, Done, Todo, Waiting }
 
 /** The door of the app: the connection, then the permissions. The connection only saves work, so it can be left out. */
 @Composable
-internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit) {
+internal fun SetupScreen(gate: Gate, stockOff: Boolean, onStockOff: () -> Unit, onChecked: () -> Unit, onEnter: () -> Unit) {
     val context = LocalContext.current
     val c = LocalAppColors.current
     val scope = rememberCoroutineScope()
@@ -134,6 +135,7 @@ internal fun SetupScreen(gate: Gate, onChecked: () -> Unit, onEnter: () -> Unit)
             LanguageGroup(stringResource(R.string.language_note))
             LinkStep(gate)
             if (gate.linked) KeepStep()
+            if (gate.linked) StockStep(stockOff, onStockOff)
             GrantStep(gate, grantStep, tried, onGrant = ::grant)
             ForerunnerNote()
             Spacer(Modifier.height(96.dp))
@@ -292,6 +294,19 @@ private fun KeepStep() {
         if (!kept) GlassButton(
             stringResource(R.string.keep_do), { scope.launch { kept = ShellLink.keep(context) } }, Modifier.fillMaxWidth(), strong = true
         )
+    }
+}
+
+/** Only on phones that have an island themselves: the two would lie on top of each other. */
+@Composable
+private fun StockStep(off: Boolean, onOff: () -> Unit) {
+    val context = LocalContext.current
+    if (!remember { StockIsland.there(context) }) return
+    StepPane(
+        stringResource(R.string.stock_title), stringResource(if (off) R.string.stock_chosen else R.string.stock_step_note),
+        if (off) Step.Done else Step.Todo
+    ) {
+        if (!off) GlassButton(stringResource(R.string.stock_do), onOff, Modifier.fillMaxWidth(), strong = true)
     }
 }
 

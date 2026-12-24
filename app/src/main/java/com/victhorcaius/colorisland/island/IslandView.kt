@@ -169,8 +169,6 @@ class IslandLook(
     val bubbles: Int = 2,
     /** Covers turn while the music plays. */
     val spin: Boolean = true,
-    /** The black at the lens never goes away by itself, neither without an event nor while a card is open below it. */
-    val always: Boolean = false,
     /** Locked, and no text is to be seen. */
     val private: Boolean = false,
     val awake: Boolean = true,
@@ -336,7 +334,7 @@ internal fun IslandView(
     val beside = blob.resting
     LaunchedEffect(blob, goal?.width, face::class, beside, reachRight, reachLeft) {
         val covers = when {
-            face is Face.Card -> beside ?: if (look.always && frame.lens) frame.capsule() else null
+            face is Face.Card -> beside
             goal == null || face == Face.None -> null
             else -> goal.extent(frameNow).let { it.copy(left = it.left - reachLeft, right = it.right + reachRight) }
         }
@@ -379,11 +377,9 @@ internal fun IslandView(
                 Bubble(leftBubble, blob, blob.left, -1f, frame, slow)
             }
             else Brackets(blob, frame, scene.stage == Stage.Capsule && scene.others.isNotEmpty())
-            val ground = look.always && frame.lens && (scene.stage == Stage.Card || scene.stage == Stage.Capsule || scene.stage == Stage.Plain)
-            Ground(ground, scene.stage, frame, slow)
             Resting(blob, scene.others.firstOrNull().takeIf { scene.stage == Stage.Card && !scene.whole }, frame, look, slow)
             // What a tap would open, the first card and the ones below it
-            val away = scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Plain
+            val away = scene.stage == Stage.Hidden || scene.stage == Stage.Dot
             val next = if (scene.stage == Stage.Capsule) scene.card else scene.behind.firstOrNull()
             Ahead(next, bodies, frame, look, world, actions, slow, Modifier.onSizeChanged { size -> next?.let { sizes[Face.Card(it.key)] = size } })
             MoreCards(
@@ -558,33 +554,6 @@ private fun Brackets(blob: Blob, frame: IslandFrame, on: Boolean) {
 }
 
 private val Bracket = Color(0xEB444444)
-
-private fun IslandFrame.capsule() =
-    Extent(centreX - capsuleWidth / 2f, centreY - capsuleHeight / 2f, centreX + capsuleWidth / 2f, centreY + capsuleHeight / 2f, capsuleHeight / 2f)
-
-/**
- * The black at the lens that is always there. Everything comes out of it and goes back into it, and it keeps its place and size
- * meanwhile. It lies below the moving shape, so nobody sees it come: only when a card opens out of the bare lens it grows.
- */
-@Composable
-private fun Ground(there: Boolean, stage: Stage, frame: IslandFrame, slow: Float) {
-    val grown = remember { Animatable(0f) }
-    LaunchedEffect(there) {
-        if (!there) return@LaunchedEffect grown.snapTo(0f)
-        val ms = (320 * slow).roundToInt().coerceAtLeast(1)
-        if (stage == Stage.Card) grown.animateTo(1f, tween(ms, ms / 2, Flow)) else {
-            delay(ms.toLong())
-            grown.snapTo(1f)
-        }
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val p = grown.value
-        if (p <= 0f) return@Canvas
-        val w = frame.hole.size + (frame.capsuleWidth - frame.hole.size) * p
-        val h = frame.hole.size + (frame.capsuleHeight - frame.hole.size) * p
-        drawRoundRect(Ink.Body, Offset(frame.centreX - w / 2f, frame.centreY - h / 2f), Size(w, h), CornerRadius(h / 2f))
-    }
-}
 
 /** A card has opened by itself: what the other apps were showing stays at the lens meanwhile. */
 @Composable
@@ -1157,7 +1126,7 @@ private fun Modifier.islandGestures(
                     if (second != null) {
                         world.buzz(HapticKind.Swipe)
                         world.choose(second)
-                    } else if (stage == Stage.Plain && !scene().waiting) {
+                    } else if (stage == Stage.Plain) {
                         // There is nothing to open, but it has felt the finger
                         world.buzz(HapticKind.Swipe)
                         scope.launch { blob.bounce() }
@@ -1179,7 +1148,7 @@ private fun Modifier.islandGestures(
                 if (stage == Stage.Card) world.close() else world.hide()
             }
             Way.Down -> if (moved.y > 14f * density || speed.y > fast) {
-                if (stage == Stage.Capsule || stage == Stage.Plain && scene().waiting) {
+                if (stage == Stage.Capsule) {
                     world.buzz(HapticKind.Expand)
                     world.tap()
                 } else if (stage == Stage.Card) {

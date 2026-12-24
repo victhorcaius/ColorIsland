@@ -75,7 +75,8 @@ internal object Keys {
     val HideIcons = booleanPreferencesKey("hide_icons_behind_island")
     val BlockPopups = booleanPreferencesKey("block_system_popups")
     val KeepAlive = booleanPreferencesKey("keep_alive")
-    val StockOff = booleanPreferencesKey("stock_island_off")
+    /** Not the name of the root edition: here a package of the phone is switched off, so the user has to want it. */
+    val StockOff = booleanPreferencesKey("stock_package_off")
     val Theme = stringPreferencesKey("theme_mode")
     val RecordLogs = booleanPreferencesKey("record_logs")
 }

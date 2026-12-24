@@ -46,6 +46,7 @@ import com.victhorcaius.colorisland.util.IslandGrant
 import com.victhorcaius.colorisland.util.IslandGrants
 import com.victhorcaius.colorisland.util.LastCrash
 import com.victhorcaius.colorisland.util.SetupMemory
+import com.victhorcaius.colorisland.util.StockIsland
 import com.victhorcaius.colorisland.util.quietly
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -104,6 +105,8 @@ internal fun AppRoot(repository: ColorIslandSettingsRepository, notifications: I
                         val scope = rememberCoroutineScope()
                         SetupScreen(
                             gate = gate,
+                            stockOff = settings.stockIslandOff,
+                            onStockOff = { scope.launch { repository.change { it.copy(stockIslandOff = true) } } },
                             onChecked = { missing = IslandGrants.missing(context) },
                             onEnter = {
                                 val first = !SetupMemory.done(context)
@@ -130,6 +133,7 @@ internal fun statusText(context: Context, gate: Gate, settings: ColorIslandSetti
     appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ${Build.DISPLAY}")
     appendLine("Shell: ${gate.link.state} ${gate.link.problem} ${gate.link.detail}")
     appendLine("Wi-Fi ${ShellLink.onWifi(context)}, wireless ${ShellLink.wirelessOn(context)}, USB ${ShellLink.usbDebuggingOn(context)}, paired ${ShellLink.paired(context)}")
+    if (StockIsland.there(context)) appendLine("Stock island: ${if (StockIsland.isOff(context)) "off" else "on"}, wanted off ${settings?.stockIslandOff}, refused ${StockIsland.refused.value}")
     appendLine("Missing: ${gate.missing.ifEmpty { listOf("-") }.joinToString()}")
     if (settings != null) appendLine("On: ${settings.enabled}, off events: ${settings.disabledEvents.joinToString()}")
     appendLine("Island service: ${if (OverlayCare.running.value) "bound, ${quietly { OverlayCare.tell() }}" else "not bound"}")

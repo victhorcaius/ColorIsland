@@ -38,9 +38,9 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 15 wit
   colours of the cover; one line, or with the next one. Three dots fill up while nobody sings. Works with any player,
   YouTube too, for songs whose lyrics are found. Lyrics made for another cut of the song are moved to where they belong; when
   they are still off, the button next to them on the open card lets you show where a line begins
-- With nothing going on it stays as a plain black shape around the camera (can be switched off). At the camera it always has the
-  same size, whatever is in it; you set width and height each for itself
-- What is on it goes by itself after a time you choose, or never
+- Hides by itself after a time you choose, or never. With never it can also be there without any notification, as a plain black bar
+  around the camera that is swiped away like everything else
+- At the camera it has the same size whatever is in it; you set width and height each for itself
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
   press *Apply*
@@ -56,7 +56,8 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 15 wit
 | Icons behind the island | go as whole groups, not one by one |
 | Pop-ups of the phone | go for all apps, or for none |
 | Animation for face and fingerprint unlock | not possible without root |
-| An island the maker of the phone has built in | stays; switch it off in the settings of the phone if it can be |
+| The island of ColorOS | can be switched off in the app, made for ColorOS 15 |
+| Islands of other makers | stay; switch them off in the settings of the phone if that is possible |
 
 Made for a phone with a camera hole near the middle. Without one, or with the lens in a corner, the island is in the middle of
 the status bar; place and size can be changed in the app. The part that talks to the phone was tested on Android 11 in an
@@ -80,8 +81,8 @@ well. All permissions can also be given by hand, without any pairing.
 On Xiaomi phones turn on *USB debugging (Security settings)* too, on OPPO, OnePlus and realme *Disable permission monitoring*, both
 in Developer options.
 
-**To uninstall**, use *System → Uninstall ColorIsland* inside the app. Icons, pop-ups and the debugging settings go back to what
-they were.
+**To uninstall**, use *System → Uninstall ColorIsland* inside the app. Icons, pop-ups, the debugging settings and the island of ColorOS go
+back to what they were. Should the last one ever be missing: `adb shell pm enable com.oplus.systemui.plugins`.
 
 **Updates and changelog** are in the System tab. Nothing is checked in the background, only when you press the button. An
 update is installed only if it is signed with the same key as the app you have.

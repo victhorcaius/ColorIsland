@@ -80,6 +80,7 @@ object ShellLink {
     )
 
     private const val TAG = "ShellLink"
+    private const val NEXT = "; "
     private const val STORE = "shell_link"
     private const val FIND_MS = 9_000L
     private const val SEEK_MS = 4_000L
@@ -290,13 +291,26 @@ object ShellLink {
         client = null
         _report.value = Report(State.Off)
         val memory = Memory.read(context)
-        memory.copy(undo = "").write(context)
-        quietly { to?.quit(memory.undo) }
+        if (to != null && quietly { to.quit(memory.undo) } != null) memory.copy(undo = "").write(context)
         Unit
     }
 
     /** What the helper has to put back should it find the app gone. */
     private fun undo(context: Context): String = Memory.read(context).undo
+
+    /** [command] puts something back that was changed on the phone. It runs when the app goes, for as long as it is [due]. */
+    @Synchronized
+    internal fun atTheEnd(context: Context, command: String, due: Boolean) {
+        val memory = Memory.read(context)
+        val undo = endsWith(memory.undo, command, due)
+        if (undo != memory.undo) memory.copy(undo = undo).write(context)
+        quietly { client?.leaveWill(undo) }
+    }
+
+    internal fun isDueAtTheEnd(context: Context, command: String): Boolean = command in undo(context).split(NEXT)
+
+    internal fun endsWith(all: String, command: String, due: Boolean): String =
+        (all.split(NEXT).filter { it.isNotBlank() && it != command } + listOfNotNull(command.takeIf { due })).joinToString(NEXT)
 
     // ---- how the phone is set
 
@@ -324,7 +338,7 @@ object ShellLink {
         if (limit != "0") undo += if (limit.isNullOrBlank()) "settings delete global $TIME_LIMIT" else "settings put global $TIME_LIMIT ${limit.filter { it.isDigit() }}"
         run("settings put global $TIME_LIMIT 0; settings put global $USB_ENABLED 1", 1024)
         val done = kept(context)
-        if (done && undo.isNotEmpty()) Memory.read(context).run { copy(undo = (listOf(this.undo) + undo).filter { it.isNotBlank() }.joinToString("; ")) }.write(context)
+        if (done && undo.isNotEmpty()) Memory.read(context).run { copy(undo = (listOf(this.undo) + undo).filter { it.isNotBlank() }.joinToString(NEXT)) }.write(context)
         quietly { client?.leaveWill(undo(context)) }
         done
     }

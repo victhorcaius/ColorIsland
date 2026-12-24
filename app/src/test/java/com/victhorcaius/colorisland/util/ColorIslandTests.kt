@@ -9,6 +9,7 @@
 package com.victhorcaius.colorisland.util
 
 import com.victhorcaius.colorisland.model.IslandEvent
+import com.victhorcaius.colorisland.adb.ShellLink
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.ui.app.EventGroup
 import com.victhorcaius.colorisland.util.UnlockScan.Kind
@@ -94,6 +95,27 @@ class ColorIslandTests {
         assertEquals(BarLink.NO_ICONS, flags(97f, 263f, taking = false))
         assertEquals(0, BarLink.flagsFor(ColorIslandSettings.Default.copy(enabled = false), true, true, 16f, 344f, 360f))
         assertEquals(0, BarLink.flagsFor(ColorIslandSettings.Default.copy(enabled = true), false, true, 16f, 344f, 360f))
+    }
+
+    // ---- the island ColorOS has itself
+
+    @Test
+    fun `the stock island is only switched off when nothing else is in its package`() {
+        val own = "${StockIsland.PACKAGE}.seedling.plugin.SeedlingPluginService"
+        assertTrue(StockIsland.isAlone(listOf(own, "androidx.room.MultiInstanceInvalidationService")))
+        assertFalse(StockIsland.isAlone(listOf(own, "${StockIsland.PACKAGE}.volume.VolumePluginService")))
+        assertFalse(StockIsland.isAlone(emptyList()))
+    }
+
+    @Test
+    fun `what has to be put back is kept once and forgotten when it is done`() {
+        val back = StockIsland.command(off = false)
+        assertTrue(back.startsWith("pm enable --user "))
+        val both = ShellLink.endsWith("settings put global adb_enabled 0", back, true)
+        assertEquals("settings put global adb_enabled 0; $back", both)
+        assertEquals(both, ShellLink.endsWith(both, back, true))
+        assertEquals("settings put global adb_enabled 0", ShellLink.endsWith(both, back, false))
+        assertEquals("", ShellLink.endsWith("", back, false))
     }
 
     // ---- permissions

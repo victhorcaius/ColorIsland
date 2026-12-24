@@ -717,22 +717,35 @@ class IslandBrainTest {
         b.show(listOf(card("chat")))
         b.show(emptyList())
         assertEquals("news brings it back for good", Stage.Plain, b.stage)
-        b.show(listOf(card("mail")))
-        assertEquals(Swiped.Away, b.swipe(1))
-        assertEquals("swiped away with an event everything goes", Stage.Hidden, b.stage)
-        b.show(emptyList())
-        assertEquals("and stays away", Stage.Hidden, b.stage)
     }
 
     @Test
-    fun `with auto-hide the event goes and the plain island stays`() = brain(BrainRules(hideAfterMs = 3_000L, always = true)) { b ->
+    fun `whoever puts the island away has nothing at the lens until there is news`() = brain(always) { b ->
+        b.show(listOf(card("mail")))
+        assertEquals(Swiped.Away, b.swipe(1))
+        assertEquals(Stage.Hidden, b.stage)
+        assertEquals("mail", b.scene.value.behind.single().key)
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals("mail", b.key)
+        b.swipe(1)
+        b.show(emptyList())
+        assertEquals("the event has ended, the island stays away", Stage.Hidden, b.stage)
+        assertEquals(Swiped.Back, b.swipe(1))
+        assertEquals(Stage.Plain, b.stage)
+    }
+
+    @Test
+    fun `with auto-hide there is no plain island`() = brain(BrainRules(hideAfterMs = 3_000L, always = true)) { b ->
+        assertEquals(Stage.Hidden, b.stage)
+        assertFalse(b.scene.value.waiting)
         b.show(listOf(song))
         pass(3_100L)
-        assertEquals(Stage.Plain, b.stage)
-        assertEquals("song", b.scene.value.behind.single().key)
-        b.tap()
-        assertEquals("a tap opens it again", Stage.Card, b.stage)
-        assertEquals("song", b.key)
+        assertEquals(Stage.Hidden, b.stage)
+        assertTrue(b.scene.value.waiting)
+        b.show(emptyList())
+        assertEquals(Stage.Hidden, b.stage)
+        b.rules = always
+        assertEquals("switched off, it is there at once", Stage.Plain, b.stage)
     }
 
     @Test

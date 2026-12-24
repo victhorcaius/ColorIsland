@@ -419,7 +419,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
                 strip = now.lyricStrip, stripTwo = now.lyricStripTwo,
-                bubbles = now.bubbles, spin = now.spinCover, always = now.alwaysThere,
+                bubbles = now.bubbles, spin = now.spinCover,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             )
         }
