@@ -54,6 +54,9 @@ data class ColorIslandSettings(
     /** Covers turn while the music plays. */
     val spinCover: Boolean = true,
 
+    /** Glass, light and blur. Without them everything is plain black and easier to draw. */
+    val effects: Boolean = true,
+
     // ---- the lock screen
     val showOnLockScreen: Boolean = true,
     val hideAllOnLockScreen: Boolean = false,

@@ -91,7 +91,7 @@
     <string name="hide_auto_note">Tắt thì đảo không tự đi, và bạn chọn được Luôn hiện đảo. Chỉ tin chớp nhoáng như đổi chế độ chuông là vẫn hiện vài giây.</string>
     <string name="hide_after">Ẩn sau</string>
     <string name="seconds">%1$d giây</string>
-    <string name="motion_title">Chuyển động</string>
+    <string name="motion_title">Hiệu ứng và chuyển động</string>
     <string name="motion_speed">Tốc độ</string>
     <string name="speed_slow">Chậm</string>
     <string name="speed_normal">Vừa</string>
@@ -279,4 +279,7 @@
     <string name="place_height">Chiều cao</string>
     <string name="always_there">Luôn hiện đảo</string>
     <string name="always_there_note">Không có thông báo thì hiện thanh đen quanh camera. Vuốt ẩn được như thông báo bình thường.</string>
+    <string name="effects">Hiệu ứng đẹp</string>
+    <string name="effects_note">Kính mờ, phát sáng và làm nhoè khi chuyển động.</string>
+    <string name="effects_off_note">Nền đen tuyền, đồ họa đơn giản, nhẹ hơn cho máy yếu.</string>
 </resources>

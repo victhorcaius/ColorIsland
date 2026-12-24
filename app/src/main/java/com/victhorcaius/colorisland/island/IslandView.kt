@@ -169,6 +169,8 @@ class IslandLook(
     val bubbles: Int = 2,
     /** Covers turn while the music plays. */
     val spin: Boolean = true,
+    /** Glass, light and blur, see [LocalEffects]. */
+    val effects: Boolean = true,
     /** Locked, and no text is to be seen. */
     val private: Boolean = false,
     val awake: Boolean = true,
@@ -317,12 +319,15 @@ internal fun IslandView(
     LaunchedEffect(blob, goal?.width, goal?.height, goal?.top, goal?.radius, face::class) {
         if (goal == null) return@LaunchedEffect
         moving(true)
-        // Cut off at the edge of a window that is still small it would only look like a wide bar
-        if (room.intValue < goal.top + goal.height) withTimeoutOrNull(ROOM_MS) {
-            snapshotFlow { room.intValue }.first { it >= goal.top + goal.height }
+        try {
+            // Cut off at the edge of a window that is still small it would only look like a wide bar
+            if (room.intValue < goal.top + goal.height) withTimeoutOrNull(ROOM_MS) {
+                snapshotFlow { room.intValue }.first { it >= goal.top + goal.height }
+            }
+            blob.moveTo(goal, face, look.speed, frameNow)
+        } finally {
+            moving(false)
         }
-        blob.moveTo(goal, face, look.speed, frameNow)
-        moving(false)
         rest(faceStage(face))
     }
     val bubbles = look.bubbles > 0 && scene.stage == Stage.Capsule
@@ -342,7 +347,7 @@ internal fun IslandView(
         if (covers == null) delay(if (face is Face.Card) 160L else (300 * slow).toLong())
         report(covers)
     }
-    val glass = LocalGlass.current
+    val glass = if (look.effects) LocalGlass.current else NoGlass
     val pane = remember(glass, glass.blurs) { glass.pane() }
     val tint by animateColorAsState(cardTint(scene.card ?: scene.behind.firstOrNull()), tween(400), label = "tint")
     val trail = remember { Trail() }.also { it.step(face) }
@@ -362,13 +367,14 @@ internal fun IslandView(
         // The island has fixed room around the lens, a large system font must not push it apart
         LocalDensity provides Density(frame.density, LocalDensity.current.fontScale.coerceIn(0.9f, 1.1f)),
         LocalAwake provides look.awake,
-        LocalSpin provides look.spin
+        LocalSpin provides look.spin,
+        LocalEffects provides look.effects
     ) {
         Box(
             Modifier.fillMaxSize().onSizeChanged { room.intValue = it.height }
                 .islandGestures(scope, blob, { sceneNow }, { frameNow }, world, { mine(it) }, touched = { bodies.hurry = it })
         ) {
-            EyeLight(eye, frame.density)
+            if (look.effects) EyeLight(eye, frame.density)
             if (look.lyrics && look.strip) LyricStrip(
                 scene.song, !look.private && scene.stage != Stage.Card && scene.stage != Stage.Unlock, look.stripTwo, blob, frame, slow, look.words
             )
@@ -393,7 +399,8 @@ internal fun IslandView(
                     shape = BlobShape(blob.extent(frame))
                     clip = true
                 }.drawBehind {
-                    glassBody(blob.extent(frame), blob.clear.value, pane, tint, Light(blob.light, blob.lit.value))
+                    if (look.effects) glassBody(blob.extent(frame), blob.clear.value, pane, tint, Light(blob.light, blob.lit.value))
+                    else blackBody(blob.extent(frame), blob.clear.value)
                 }
             ) {
                 AnimatedContent(
@@ -417,7 +424,7 @@ internal fun IslandView(
                             Modifier.onSizeChanged { sizes[shown] = it }.graphicsLayer {
                                 alpha = look2.alpha.value
                                 picture(blob.moving)
-                                val r = look2.blur.value * density
+                                val r = if (look.effects) look2.blur.value * density else 0f
                                 renderEffect = if (r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
                             }
                         )
@@ -440,7 +447,7 @@ private fun GraphicsLayerScope.picture(moving: Boolean) {
 }
 
 /** So little that nobody sees it, and still the phone has to draw all of it. */
-private const val UNSEEN = 0.004f
+internal const val UNSEEN = 0.004f
 
 /** Which face came before the present one: how it comes and goes depends on that. */
 private class Trail {
@@ -616,7 +623,7 @@ private class Bodies {
 
 /** The same one as long as nothing in it changes, so that a card is not gone through again only because the island moves. */
 @Composable
-private fun rememberStage(
+internal fun rememberStage(
     frame: IslandFrame, look: IslandLook, world: IslandWorld, actions: CardActions, first: Boolean = true, typing: Boolean = false,
     onTyping: (Boolean) -> Unit = {}, brief: Boolean = false
 ): CardStage = remember(frame, look.private, look.lyrics, look.words, world, actions, first, typing, brief) {
@@ -819,6 +826,9 @@ private fun MoreCard(
 
 @Composable
 private fun Modifier.glassCard(card: IslandNotification, blob: Blob, frame: IslandFrame, seen: () -> Float): Modifier {
+    if (!LocalEffects.current) return clip(RoundedCornerShape(frame.cardRadius)).drawBehind {
+        blackBody(Extent(0f, 0f, size.width, size.height, frame.cardRadius), 1f)
+    }
     val glass = LocalGlass.current
     val pane = remember(glass, glass.blurs) { glass.pane() }
     val tint = cardTint(card)
@@ -1036,12 +1046,12 @@ private class HeldUnlock {
 }
 
 /** Measured free of the window's size, so a small window does not squeeze it. */
-private fun Modifier.centredAt(x: Float, y: Float) = layout { measurable, _ ->
+internal fun Modifier.centredAt(x: Float, y: Float) = layout { measurable, _ ->
     val p = measurable.measure(Constraints())
     layout(p.width, p.height) { p.place((x - p.width / 2f).roundToInt(), (y - p.height / 2f).roundToInt()) }
 }
 
-private fun Modifier.placedAt(x: Float, y: Float) = layout { measurable, _ ->
+internal fun Modifier.placedAt(x: Float, y: Float) = layout { measurable, _ ->
     val p = measurable.measure(Constraints())
     layout(p.width, p.height) { p.place(x.roundToInt(), y.roundToInt()) }
 }

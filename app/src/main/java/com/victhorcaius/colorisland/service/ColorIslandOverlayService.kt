@@ -50,6 +50,7 @@ import com.victhorcaius.colorisland.island.IslandFrame
 import com.victhorcaius.colorisland.island.IslandLook
 import com.victhorcaius.colorisland.island.IslandView
 import com.victhorcaius.colorisland.island.IslandWorld
+import com.victhorcaius.colorisland.island.Rehearsal
 import com.victhorcaius.colorisland.island.Scene
 import com.victhorcaius.colorisland.island.Stage
 import com.victhorcaius.colorisland.island.stripReach
@@ -62,6 +63,7 @@ import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.util.AnimationSpeed
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.AppScreen
+import com.victhorcaius.colorisland.util.Boost
 import com.victhorcaius.colorisland.util.DoNotDisturbState
 import com.victhorcaius.colorisland.util.FrontApp
 import com.victhorcaius.colorisland.util.FullscreenDetector
@@ -298,7 +300,7 @@ class ColorIslandOverlayService : AccessibilityService() {
      */
     private var stale = false
     private val renew = Runnable {
-        if (!stale || awake.value || AppScreen.open.value) return@Runnable
+        if (!stale || awake.value && !nothingThere() || AppScreen.open.value) return@Runnable
         if (!ModuleLink.status.value.server && !RootAccess.hasPermission()) return@Runnable
         AppLogRecorder.i(TAG, "starting again with translated code")
         Process.killProcess(Process.myPid())
@@ -306,8 +308,12 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private fun renewSoon() {
         handler.removeCallbacks(renew)
-        if (stale && !awake.value) handler.postDelayed(renew, RENEW_MS)
+        if (!stale) return
+        if (!awake.value) handler.postDelayed(renew, RENEW_MS) else if (nothingThere()) handler.postDelayed(renew, RENEW_AWAKE_MS)
     }
+
+    /** The island is not to be seen and does not wait behind the lens either. */
+    private fun nothingThere() = brain.scene.value.let { it.stage == Stage.Hidden && !it.waiting } && !finger && !glowing.value
 
     /** The front camera is in use. Not for the look for a face at the lock screen, which is over once the phone is open. */
     private val glowing = MutableStateFlow(false)
@@ -333,6 +339,14 @@ class ColorIslandOverlayService : AccessibilityService() {
         }.distinctUntilChanged()) { window.smallHeight = ceil(it).toInt() }
         collect("Scenes", brain.scene) { scene ->
             if (scene.stage == Stage.Card || scene.stage == Stage.Unlock) window.tall(true)
+            val what = scene.stage to scene.card?.key
+            if (what != shownLast) {
+                shownLast = what
+                // It is about to move: the screen gets ready while the first frame is still being made
+                window.moving(true)
+                hurry()
+            }
+            renewSoon()
             if (scene.stage != Stage.Card) setTyping(false)
             engaged.value = finger || scene.stage == Stage.Card
             if (scene.stage == Stage.Hidden || scene.stage == Stage.Dot || scene.stage == Stage.Unlock) touchFor(scene, null)
@@ -371,12 +385,53 @@ class ColorIslandOverlayService : AccessibilityService() {
             windowDue = on
             if (on) {
                 putUp.run()
-                handler.postDelayed({ Smoothness.raiseThreads() }, THREADS_MS)
+                handler.postDelayed(threads, THREADS_MS)
+                handler.postDelayed(rehearse, REHEARSE_MS)
             } else {
+                handler.removeCallbacks(rehearse)
+                rehearsing.value = false
+                boost.stop()
                 window.hide()
                 tellCover(null)
             }
         }
+    }
+
+    private val boost by lazy { Boost(this) }
+    private val threads = Runnable {
+        Smoothness.raiseThreads()
+        boost.prepare(window.fullRate)
+    }
+
+    /** All cards are being drawn once without anybody seeing it, see [Rehearsal]. Once for each process is enough. */
+    private val rehearsing = MutableStateFlow(false)
+    private var rehearsed = false
+    private val rehearse = object : Runnable {
+        override fun run() {
+            if (rehearsed || !window.shown) return
+            // Not while there is something to be seen moving
+            if (sailing || finger || brain.scene.value.stage == Stage.Card || brain.scene.value.stage == Stage.Unlock) {
+                handler.postDelayed(this, REHEARSE_MS)
+                return
+            }
+            rehearsed = true
+            handler.removeCallbacks(small)
+            window.tall(true)
+            rehearsing.value = true
+        }
+    }
+
+    /** The shape is on its way. */
+    private var sailing = false
+    private var shownLast: Pair<Stage, String?>? = null
+
+    /** All frames there are, and a fast processor, but only while something moves or a finger is there. */
+    private fun hurry() {
+        window.moving(sailing || finger)
+        if (sailing || finger) {
+            Smoothness.raiseThreads()
+            boost.start()
+        } else boost.stop()
     }
 
     private var windowDue = false
@@ -399,13 +454,18 @@ class ColorIslandOverlayService : AccessibilityService() {
         val lock by locked.collectAsState()
         val writes by typing.collectAsState()
         val glows by glowing.collectAsState()
+        val rehearses by rehearsing.collectAsState()
         val look = remember(now, writes, on, lock) {
             IslandLook(
                 speed = AnimationSpeed.fromId(now.animSpeedPortrait), lyrics = now.showMusicLyrics,
                 strip = now.lyricStrip, stripTwo = now.lyricStripTwo,
-                bubbles = now.bubbles, spin = now.spinCover,
+                bubbles = now.bubbles, spin = now.spinCover, effects = now.effects,
                 private = lock && now.lockScreenPrivacy == "AppIconOnly", awake = on, typing = writes
             )
+        }
+        if (rehearses) Rehearsal(place, look, world, actions) {
+            rehearsing.value = false
+            handler.postDelayed(small, REST_MS)
         }
         IslandView(
             scene, place, look,
@@ -413,7 +473,10 @@ class ColorIslandOverlayService : AccessibilityService() {
             onTyping = ::setTyping,
             onGoal = ::touchFor,
             onExtent = ::tellCover,
-            onMoving = { window.moving(it || finger) },
+            onMoving = {
+                sailing = it
+                hurry()
+            },
             eye = if (glows) remember(place) { eye(place) } else null,
             onRest = { stage ->
                 handler.removeCallbacks(small)
@@ -449,7 +512,7 @@ class ColorIslandOverlayService : AccessibilityService() {
 
     private val small = Runnable {
         val stage = brain.scene.value.stage
-        if (stage != Stage.Card && stage != Stage.Unlock && !farLight) window.tall(false)
+        if (stage != Stage.Card && stage != Stage.Unlock && !farLight && !rehearsing.value) window.tall(false)
     }
 
     private val world = object : IslandWorld {
@@ -463,7 +526,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             finger = on
             engaged.value = on || brain.scene.value.stage == Stage.Card
             brain.hold(on)
-            if (on) window.moving(true)
+            hurry()
             handler.removeCallbacks(small)
             // Room for a card already while the finger is down, so that the opening need not wait for the window
             if (on) window.tall(true) else handler.postDelayed(small, SMALL_AGAIN_MS)
@@ -510,6 +573,13 @@ class ColorIslandOverlayService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    /** Asked beside: Android tells of new windows many times in a row, just when an app opens or the island does. */
+    private fun lookAtScreenSoon() = screenSide.ask {
+        val on = screen.inUse()
+        // What it says may be over by now, so it is only a reason to look
+        handler.post { if (on != awake.value) lookAtScreen() }
     }
 
     private fun lookAtScreen() {
@@ -605,6 +675,7 @@ class ColorIslandOverlayService : AccessibilityService() {
     }
 
     private val shadeSide by lazy { SideThread("shade") }
+    private val screenSide by lazy { SideThread("screen") }
     private val frontSide by lazy { SideThread("front-app") }
 
     /** Looks at the window list again for everything that needs it. Never on this thread, see [SideThread]. */
@@ -644,7 +715,7 @@ class ColorIslandOverlayService : AccessibilityService() {
         runCatchingLogged(TAG, "Event not handled") {
             val type = event.eventType
             val from = event.packageName?.toString()
-            lookAtScreen()
+            lookAtScreenSoon()
             detector?.refresh()
             barWatch.refresh()
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && from != null && from != packageName) {
@@ -724,8 +795,9 @@ class ColorIslandOverlayService : AccessibilityService() {
         torch?.stop()
         monitors?.stop()
         if (ready) {
-            music.stop()
+            music.close()
             window.hide()
+            boost.close()
         }
         ModuleLink.setCover(null)
         ModuleLink.setIslandOnScreen(visible = false, live = false)
@@ -741,6 +813,7 @@ class ColorIslandOverlayService : AccessibilityService() {
             }
         }
         shadeSide.stop()
+        screenSide.stop()
         frontSide.stop()
         handler.removeCallbacksAndMessages(null)
         owners.destroy()
@@ -763,6 +836,9 @@ class ColorIslandOverlayService : AccessibilityService() {
         /** Not in the rush after a start. */
         private const val TRANSLATE_MS = 6_000L
         private const val RENEW_MS = 2_500L
+
+        /** Longer while the phone is used: only when the island really has nothing to do. */
+        private const val RENEW_AWAKE_MS = 12_000L
         private const val WINDOW_AGAIN_MS = 500L
 
         /** The scan for a face ends about when the lock screen goes; a camera that is used stays longer. */
@@ -776,6 +852,9 @@ class ColorIslandOverlayService : AccessibilityService() {
 
         /** The thread that draws exists only once something has been drawn. */
         private const val THREADS_MS = 1_500L
+
+        /** After the threads, and when the rush of a start is over. */
+        private const val REHEARSE_MS = 2_200L
 
         /** Not right at the end of a movement: an app may just be opening. */
         private const val REST_MS = 600L

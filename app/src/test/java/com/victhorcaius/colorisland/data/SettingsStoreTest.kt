@@ -64,7 +64,7 @@ class SettingsStoreTest {
             enabled = true, islandX = 3.5f, islandY = -2f, islandWidth = 171, islandHeight = 27, alwaysThere = false, idleTimeoutNever = true, idleTimeoutMs = 9_000,
             animSpeedPortrait = "snappy", hapticStrength = "off", disabledEvents = setOf("music"), disabledNotificationPackages = setOf("a.b"),
             autoExpandOnNotification = false, dnd = DndChoice.Off, showMusicLyrics = false, bubbles = 1,
-            middle = listOf(MiddleKind.Message, MiddleKind.Music), spinCover = false, showOnLockScreen = false, hideAllOnLockScreen = true,
+            middle = listOf(MiddleKind.Message, MiddleKind.Music), spinCover = false, effects = false, showOnLockScreen = false, hideAllOnLockScreen = true,
             lockScreenPrivacy = "AppIconOnly", hideInFullscreen = false, hideIconsBehindIsland = false, clockGap = 0, batteryGap = 17,
             blockSystemPopups = false, keepAlive = false, stockIslandOff = false, themeMode = "light", recordLogs = true
         )

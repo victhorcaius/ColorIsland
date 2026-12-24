@@ -91,7 +91,7 @@
     <string name="hide_auto_note">When off, the island never leaves by itself and you can have it there all the time. Only flashes such as a changed ring mode still last a few seconds.</string>
     <string name="hide_after">Hide after</string>
     <string name="seconds">%1$d s</string>
-    <string name="motion_title">Motion</string>
+    <string name="motion_title">Effects and motion</string>
     <string name="motion_speed">Speed</string>
     <string name="speed_slow">Slow</string>
     <string name="speed_normal">Normal</string>
@@ -279,4 +279,7 @@
     <string name="place_height">Height</string>
     <string name="always_there">Always show the island</string>
     <string name="always_there_note">Without notifications there is a plain black bar around the camera. Swipe it away like any other.</string>
+    <string name="effects">Rich effects</string>
+    <string name="effects_note">Frosted glass, glow and blur while things move.</string>
+    <string name="effects_off_note">Pure black and simple graphics, easier on slower phones.</string>
 </resources>

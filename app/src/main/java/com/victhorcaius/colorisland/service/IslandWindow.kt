@@ -14,9 +14,12 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
+import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceControl
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
@@ -37,6 +40,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.victhorcaius.colorisland.island.LocalGlass
 import com.victhorcaius.colorisland.island.WindowGlass
+import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runCatchingLogged
 
 /**
@@ -105,6 +109,8 @@ internal class IslandWindow(
 
     fun hide() {
         val old = view ?: return
+        old.removeCallbacks(calm)
+        fast = false
         view = null
         params = null
         tallNow = false
@@ -119,13 +125,40 @@ internal class IslandWindow(
 
     /**
      * Something is about to move. A window that has been still is drawn with fewer frames at first, which is just when the
-     * island opens; so it asks for all of them, and only then.
+     * island opens; so it asks for all of them, and only then. One movement often follows the other: it lets go a little later.
      */
     fun moving(on: Boolean) {
         val host = view ?: return
-        val rate = if (on) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
-        host.requestedFrameRate = rate
-        for (i in 0 until host.childCount) host.getChildAt(i).requestedFrameRate = rate
+        host.removeCallbacks(calm)
+        if (on) {
+            fast = true
+            ask(host, true)
+        } else if (fast) host.postDelayed(calm, CALM_MS)
+    }
+
+    private var fast = false
+    private val calm = Runnable {
+        fast = false
+        view?.let { ask(it, false) }
+    }
+
+    /** The most frames the screen can show in a second. */
+    val fullRate: Float get() = view?.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60f
+
+    private fun ask(host: IslandHostView, all: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            val rate = if (all) View.REQUESTED_FRAME_RATE_CATEGORY_HIGH else View.REQUESTED_FRAME_RATE_CATEGORY_NO_PREFERENCE
+            host.requestedFrameRate = rate
+            for (i in 0 until host.childCount) host.getChildAt(i).requestedFrameRate = rate
+        }
+        // The same said to the system's compositor itself, which does not wait until frames have come. 0 takes it back
+        quietly {
+            val root = View::class.java.getDeclaredMethod("getViewRootImpl").invoke(host) ?: return
+            val surface = root.javaClass.getMethod("getSurfaceControl").invoke(root) as SurfaceControl
+            if (surface.isValid) SurfaceControl.Transaction().use {
+                it.setFrameRate(surface, if (all) fullRate else 0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT).apply()
+            }
+        }
     }
 
     fun typing(on: Boolean) {
@@ -185,6 +218,7 @@ internal class IslandWindow(
 
     private companion object {
         const val TAG = "IslandWindow"
+        const val CALM_MS = 400L
     }
 }
 

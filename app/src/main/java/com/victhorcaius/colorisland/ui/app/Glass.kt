@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.victhorcaius.colorisland.island.LocalEffects
 import com.victhorcaius.colorisland.util.quietly
 
 // Liquid glass: soft light behind everything, panes that let it through, and lenses that bend what lies under them
@@ -52,6 +54,7 @@ import com.victhorcaius.colorisland.util.quietly
 @Composable
 internal fun GlassLight(modifier: Modifier = Modifier) {
     val c = LocalAppColors.current
+    if (!LocalEffects.current) return Box(modifier.fillMaxSize().background(c.base))
     Box(modifier.fillMaxSize().background(c.base).drawWithCache {
         val w = size.width
         val h = size.height
@@ -124,17 +127,22 @@ internal fun GlassPane(
 /** What lies under the lenses, recorded while it is drawn. */
 internal class LensSource(val layer: GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
+
+    /** Nobody looks through a lens without effects. */
+    var used by mutableStateOf(true)
 }
 
 @Composable
 internal fun rememberLensSource(): LensSource {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { LensSource(layer) }
+    val effects = LocalEffects.current
+    return remember(layer) { LensSource(layer) }.also { SideEffect { it.used = effects } }
 }
 
 internal fun Modifier.lensSource(source: LensSource): Modifier = this
     .onGloballyPositioned { source.origin = it.positionInRoot() }
     .drawWithContent {
+        if (!source.used) return@drawWithContent drawContent()
         source.layer.record { this@drawWithContent.drawContent() }
         drawLayer(source.layer)
     }
@@ -190,6 +198,9 @@ internal fun LensPane(
     content: @Composable BoxScope.() -> Unit
 ) {
     val c = LocalAppColors.current
+    if (!LocalEffects.current) return Box(
+        modifier.clip(RoundedCornerShape(radius)).background(if (c.dark) Color(0xFF14181D) else Color(0xFFFAFCFD)).glassRim(radius, c), content = content
+    )
     val density = LocalDensity.current
     var place by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(Size.Zero) }

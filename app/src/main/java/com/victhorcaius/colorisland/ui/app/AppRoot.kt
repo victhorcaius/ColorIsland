@@ -124,7 +124,7 @@ internal fun AppRoot(repository: ColorIslandSettingsRepository, notifications: I
     }
     LaunchedEffect(module.outdated) { if (module.outdated) RestartHint.mark(context) }
 
-    AppTheme(settings.themeMode) {
+    AppTheme(settings.themeMode, settings.effects) {
         Box(Modifier.fillMaxSize()) {
             GlassLight()
             AnimatedContent(

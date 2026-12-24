@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.victhorcaius.colorisland.island.LocalEffects
 
 /** Colours of the app's own screens. Everything sits on glass, so there are inks and tints but no solid surfaces. */
 @Immutable
@@ -96,13 +97,13 @@ internal object AppType {
 }
 
 @Composable
-internal fun AppTheme(themeMode: String, content: @Composable () -> Unit) {
+internal fun AppTheme(themeMode: String, effects: Boolean = true, content: @Composable () -> Unit) {
     val dark = when (themeMode) {
         "light" -> false
         "dark" -> true
         else -> isSystemInDarkTheme()
     }
-    val colors = if (dark) Dark else Light
+    val colors = if (!dark) Light else if (effects) Dark else Dark.copy(base = Color.Black)
     val context = LocalContext.current
     val view = LocalView.current
     SideEffect {
@@ -115,6 +116,6 @@ internal fun AppTheme(themeMode: String, content: @Composable () -> Unit) {
     val scheme = if (dark) darkColorScheme(primary = colors.accent, onPrimary = colors.onAccent, onSurface = colors.ink)
     else lightColorScheme(primary = colors.accent, onPrimary = colors.onAccent, onSurface = colors.ink)
     MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(LocalAppColors provides colors, content = content)
+        CompositionLocalProvider(LocalAppColors provides colors, LocalEffects provides effects, content = content)
     }
 }

@@ -9,6 +9,9 @@ package com.victhorcaius.colorisland.util
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -17,8 +20,15 @@ import com.victhorcaius.colorisland.model.enumById
 
 /** Never throws: a phone without a motor does nothing. */
 object IslandHaptics {
+    /** Of its own, as the system may take longer than a frame to answer, and this is always asked just when something moves. */
+    private val hand by lazy { Handler(HandlerThread("haptics", Process.THREAD_PRIORITY_DISPLAY).apply { start() }.looper) }
+
     fun play(context: Context, strength: HapticStrength, kind: HapticKind) {
         val spec = strength.spec(kind) ?: return
+        hand.post { feel(context, strength, spec) }
+    }
+
+    private fun feel(context: Context, strength: HapticStrength, spec: HapticSpec) {
         runCatchingLogged("IslandHaptics", "Haptic effect failed") {
             val vibrator = vibratorOf(context) ?: return
             if (!vibrator.hasVibrator()) return

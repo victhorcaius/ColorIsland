@@ -9,6 +9,7 @@
 
 package com.victhorcaius.colorisland.island
 
+import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -41,16 +42,40 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
-/** Seconds, running only while [run]. */
+/** Turns so slow that a dot moves by less than its own size from one of these to the next. */
+internal const val SLOW_BEATS = 30
+internal const val BEATS = 60
+
+/**
+ * Calls [step] with the time in the first frame after the next of [rate] beats a second and returns that time; [last] is the
+ * one before. In between nobody is woken: a capsule that plays music all day must not have the phone draw every frame there
+ * is. All beats start from the same clock, so what runs side by side is drawn in the same frames. And they come evenly, which
+ * a mere wait of so many milliseconds does not.
+ */
+internal suspend fun onBeat(rate: Int, last: Long, step: (Long) -> Unit): Long {
+    val beat = 1_000_000_000L / rate
+    val due = (last / beat + 1L) * beat
+    // A beat that has been missed is left out
+    val wait = due / 1_000_000L + 1L - SystemClock.uptimeMillis()
+    if (wait > 0L) delay(wait)
+    return withFrameNanos {
+        step(it)
+        it
+    }
+}
+
+/** Seconds, running only while [run], [rate] times a second. */
 @Composable
-internal fun rememberSeconds(run: Boolean): () -> Float {
+internal fun rememberSeconds(run: Boolean, rate: Int = SLOW_BEATS): () -> Float {
     var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(run) {
-        var last = -1L
-        while (run) withFrameNanos {
-            if (last >= 0L) t += ((it - last) / 1e9f).coerceIn(0f, 0.05f)
-            last = it
+    LaunchedEffect(run, rate) {
+        if (!run) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val before = last
+            last = onBeat(rate, last) { t += ((it - before) / 1e9f).coerceIn(0f, 0.1f) }
         }
     }
     return remember { { t } }
@@ -62,9 +87,9 @@ internal fun rememberSeconds(run: Boolean): () -> Float {
  */
 @Composable
 internal fun GlowLine(share: Float, color: Color, live: Boolean, held: Boolean, modifier: Modifier = Modifier) {
-    val run = live && LocalAwake.current
-    val seconds = rememberSeconds(run)
-    val glow by animateFloatAsState(if (live && !held) 1f else 0f, tween(520), label = "glow")
+    val effects = LocalEffects.current
+    val seconds = rememberSeconds(live && effects && LocalAwake.current, BEATS)
+    val glow by animateFloatAsState(if (live && effects && !held) 1f else 0f, tween(520), label = "glow")
     val thick by animateFloatAsState(if (held) 8f else 5f, spring(0.75f, 500f), label = "thick")
     Canvas(modifier.height(26.dp)) { glowLine(share.coerceIn(0f, 1f), color, glow, thick.dp.toPx(), seconds()) }
 }

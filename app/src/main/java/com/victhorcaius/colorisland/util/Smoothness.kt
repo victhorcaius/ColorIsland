@@ -24,14 +24,22 @@ object Smoothness {
     private const val STORE = "smoothness"
     private const val KEY = "translated"
 
-    /** For the thread it is called on and the one that draws, as Android does it for the app in front. */
+    /**
+     * For the thread it is called on and the one that draws, as Android does it for the app in front. It takes that back
+     * whenever the app has been in front and is left again, so this is said before each movement; it costs next to nothing.
+     */
     fun raiseThreads() {
         quietly { Process.setThreadPriority(PRIORITY) }
-        val threads = quietly { File("/proc/self/task").listFiles() } ?: return
-        for (thread in threads) quietly {
-            if (File(thread, "comm").readText().trim() == "RenderThread") Process.setThreadPriority(thread.name.toInt(), PRIORITY)
-        }
+        renderThread()?.let { quietly { Process.setThreadPriority(it, PRIORITY) } }
     }
+
+    /** There is one for the whole app and it stays. */
+    @Volatile private var drawing: Int? = null
+
+    /** Null as long as nothing has been drawn. */
+    fun renderThread(): Int? = drawing ?: quietly {
+        File("/proc/self/task").listFiles()?.firstOrNull { quietly { File(it, "comm").readText().trim() } == "RenderThread" }?.name?.toInt()
+    }.also { drawing = it }
 
     /**
      * Has Android translate the whole app at once, one time for each version. True when that has just been done: the

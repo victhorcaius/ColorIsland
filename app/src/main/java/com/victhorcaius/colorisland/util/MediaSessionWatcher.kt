@@ -16,7 +16,6 @@ import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
@@ -125,6 +124,8 @@ object MediaSessionFallbackRules {
 class MediaSessionWatcher(
     context: Context,
     private val listener: ComponentName,
+    /** Everything is told on its thread, and [start] and [stop] are to be called there. */
+    private val handler: Handler,
     private val onSnapshot: (MediaSnapshot) -> Unit,
     private val onSessionEnded: (MediaSession.Token, String) -> Unit = { _, _ -> }
 ) {
@@ -139,7 +140,6 @@ class MediaSessionWatcher(
         var lastReportedPlaying = false
     }
 
-    private val handler = Handler(Looper.getMainLooper())
     private val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     private val watched = HashMap<MediaSession.Token, Watched>()
     private var started = false

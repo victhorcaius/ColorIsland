@@ -39,6 +39,7 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
   Lời của bản thu khác được dời cho khớp với video; nếu vẫn lệch, nút cạnh câu hát trên thẻ mở cho bạn chỉ chỗ câu bắt đầu
 - Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ. Khi tắt tự ẩn, bạn có thể cho đảo hiện cả lúc không có thông báo: một thanh đen
   quanh camera, vuốt ẩn được như thông báo bình thường
+- Tắt được kính mờ, phát sáng và làm nhoè: đảo về nền đen tuyền, nhẹ hơn cho máy yếu
 - Ở camera đảo giữ một kích thước dù đang hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
   loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo

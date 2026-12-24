@@ -15,6 +15,8 @@ import android.content.Context
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.HandlerThread
 import com.victhorcaius.colorisland.data.ColorIslandCommand
 import com.victhorcaius.colorisland.data.ColorIslandSettings
 import com.victhorcaius.colorisland.data.INotificationRepository
@@ -29,9 +31,9 @@ import com.victhorcaius.colorisland.util.MediaSnapshot
 import com.victhorcaius.colorisland.util.quietly
 import com.victhorcaius.colorisland.util.runSuspendCatchingLogged
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.android.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -39,6 +41,8 @@ import kotlinx.coroutines.launch
 /**
  * Music from any app, straight from Android's list of media sessions. It needs the permission to read notifications but
  * not the listener itself, so a song shows even while the system has the listener switched off or not started yet.
+ *
+ * It has a thread of its own: players and the system are asked a lot when a song begins, and the island should not wait for it.
  */
 class MusicFeed(
     private val context: Context,
@@ -49,6 +53,7 @@ class MusicFeed(
     private val lookup = NotificationMediaLookup(context, component)
     private val icons = NotificationIconLoader(context)
     private var scope: CoroutineScope? = null
+    private val handler by lazy { Handler(HandlerThread("music").apply { start() }.looper) }
     private var watcher: MediaSessionWatcher? = null
     private var starting: Job? = null
 
@@ -57,13 +62,13 @@ class MusicFeed(
 
     fun start() {
         if (scope != null) return
-        val s = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val s = CoroutineScope(SupervisorJob() + handler.asCoroutineDispatcher())
         scope = s
         s.launch { runSuspendCatchingLogged(TAG, "Media commands lost") { repository.commands.collect(::obey) } }
         starting = s.launch {
             // Refused until the permission is there, which a fresh install only gets a moment later
             while (true) {
-                val next = MediaSessionWatcher(context, component, ::update, ::ended)
+                val next = MediaSessionWatcher(context, component, handler, ::update, ::ended)
                 if (next.start()) {
                     watcher = next
                     break
@@ -74,11 +79,20 @@ class MusicFeed(
     }
 
     fun stop() {
-        watcher?.stop()
-        watcher = null
-        scope?.cancel()
+        val s = scope ?: return
         scope = null
-        dismissed.clear()
+        s.cancel()
+        handler.post {
+            watcher?.stop()
+            watcher = null
+            dismissed.clear()
+        }
+    }
+
+    /** For good. */
+    fun close() {
+        stop()
+        handler.looper.quitSafely()
     }
 
     private fun obey(command: ColorIslandCommand) {

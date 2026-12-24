@@ -42,13 +42,14 @@ class FullscreenDetector(
     private var running = false
     private var reported = false
 
-    private val exitCheck = Runnable { refresh() }
+    private val exitCheck = Runnable { look() }
 
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
-            refresh()
-            handler.postDelayed(this, if (wanted() && eligible()) FullscreenRules.POLL_MS else IDLE_POLL_MS)
+            look()
+            val lively = SystemClock.elapsedRealtime() < livelyUntil
+            handler.postDelayed(this, if (!wanted() || !eligible()) IDLE_POLL_MS else if (lively) FullscreenRules.POLL_MS else CALM_POLL_MS)
         }
     }
 
@@ -74,6 +75,14 @@ class FullscreenDetector(
 
     /** Reads once now, also called when the window list changed so the answer does not wait for the next poll. */
     fun refresh() {
+        // Android tells of nearly every change by itself. Only after one it is worth looking often, for the bar follows later
+        livelyUntil = SystemClock.elapsedRealtime() + LIVELY_MS
+        look()
+    }
+
+    private var livelyUntil = 0L
+
+    private fun look() {
         if (!running) return
         if (!wanted() || !eligible()) {
             tracker.reset()
@@ -128,7 +137,9 @@ class FullscreenDetector(
 
     private companion object {
         const val TAG = "FullscreenDetector"
-        const val IDLE_POLL_MS = 2000L
+        const val IDLE_POLL_MS = 4_000L
+        const val CALM_POLL_MS = 2_000L
+        const val LIVELY_MS = 4_000L
     }
 }
 

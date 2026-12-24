@@ -20,6 +20,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -140,19 +143,20 @@ internal fun rememberSong(card: IslandNotification?, own: ((IslandNotification) 
 
 private const val SETTLE_MS = 500L
 
-/** Moves on with the song: every frame while something is sung, else only now and then. [later]: see [Song.later]. */
+/** Moves on with the song: evenly while something is sung, else only now and then. [later]: see [Song.later]. */
 @Composable
 internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean, later: Long): State<Long> {
     val now = remember(clock) { mutableLongStateOf((clock?.now() ?: 0L) - later) }
     val awake = LocalAwake.current
     LaunchedEffect(clock, karaoke, on, awake, later) {
         if (clock == null || karaoke == null) return@LaunchedEffect
-        while (true) {
-            val ms = clock.now() - later
-            now.longValue = ms
-            if (!on || !awake || !clock.runs) break
+        now.longValue = clock.now() - later
+        var last = SystemClock.uptimeMillis() * 1_000_000L
+        while (on && awake && clock.runs) {
+            val ms = now.longValue
             val part = karaoke.parts.getOrNull(karaoke.at(ms + EARLY_MS))
-            delay(if (part != null && ms < part.end + AFTERGLOW_MS) 16L else 80L)
+            val rate = if (part == null || ms >= part.end + AFTERGLOW_MS) IDLE_BEATS else if (part is Karaoke.Pause) SLOW_BEATS else BEATS
+            last = onBeat(rate, last) { now.longValue = clock.now() - later }
         }
     }
     return now
@@ -161,6 +165,7 @@ internal fun rememberMoment(clock: SongClock?, karaoke: Karaoke?, on: Boolean, l
 /** A line is there a little before it is sung. */
 private const val EARLY_MS = 220L
 private const val AFTERGLOW_MS = 400L
+private const val IDLE_BEATS = 10
 
 /** One line measured once: where each word stands in it. */
 private class LineLook(val text: TextLayoutResult, val line: Karaoke.Sung) {
@@ -349,7 +354,8 @@ private fun Strip(
     LaunchedEffect(song, at, next) {
         for (i in listOf(at, next)) if (i >= 0 && i !in rows) rows.add(i)
     }
-    val glass = LocalGlass.current
+    val effects = LocalEffects.current
+    val glass = if (effects) LocalGlass.current else NoGlass
     val pane = remember(glass, glass.blurs) { glass.pane() }
     // It comes out from behind the capsule and grows to its size on the way
     fun extent(): Extent {
@@ -362,13 +368,16 @@ private fun Strip(
         val x = frame.centreX.coerceIn(w / 2f + 10f * d, max(frame.screenWidth - w / 2f - 10f * d, w / 2f + 10f * d))
         return Extent(x - w / 2f, top, x + w / 2f, top + h, min(radius, h / 2f))
     }
+    // No larger than it has to be: the window is as high as the screen while a card is open, and every line is a layer of this size
+    val reach = with(LocalDensity.current) { (frame.centreY + frame.capsuleHeight / 2f + frame.stripReach(two) + 24f * d).toDp() }
     Box(
-        Modifier.fillMaxSize().graphicsLayer {
+        Modifier.fillMaxWidth().height(reach).graphicsLayer {
             alpha = soft(out.value * 1.35f)
             shape = BlobShape(extent())
             clip = true
         }.drawBehind {
             val e = extent()
+            if (!effects) return@drawBehind blackBody(e, 1f)
             val ms = now.value
             val look = look(at)
             val shine = look?.let { glow(it, ms) } ?: 0f
@@ -400,6 +409,7 @@ private fun Row(
     extent: () -> Extent, onGone: () -> Unit
 ) {
     val place = remember(index) { Animatable(1.6f) }
+    val effects = LocalEffects.current
     LaunchedEffect(slot) {
         place.animateTo(slot.toFloat(), tween((if (slot < 0) 300 else 420).times(slow).roundToInt().coerceAtLeast(1), easing = FastOutSlowInEasing))
         if (slot < 0) onGone()
@@ -415,7 +425,7 @@ private fun Row(
             }
             // Out of a blur and back into one, as everything on the island
             val r = (if (s < 0f) -s else if (two) (s - 1f).coerceAtLeast(0f) else s).coerceAtMost(1f) * 7f * density
-            renderEffect = if (r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
+            renderEffect = if (effects && r > 0.6f) BlurEffect(r, r, TileMode.Decal) else null
         }
     ) {
         val e = extent()
