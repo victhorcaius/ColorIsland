@@ -27,7 +27,7 @@ data class ColorIslandSettings(
     /** The one size it has at the camera, whatever is in it, dp. */
     val islandWidth: Int = 140,
     val islandHeight: Int = 30,
-    /** With nothing going on it stays as a plain black shape around the camera. */
+    /** Without any event there is a plain black shape around the camera instead of nothing. Not together with auto-hide. */
     val alwaysThere: Boolean = true,
     /** Auto-hide is off: nothing leaves the island by itself. */
     val idleTimeoutNever: Boolean = false,

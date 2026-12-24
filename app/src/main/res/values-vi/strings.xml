@@ -86,9 +86,9 @@
     <string name="sample_timer">04:59</string>
     <string name="sample_battery">82%</string>
     <string name="sample_name">Minh Anh</string>
-    <string name="hide_title">Khi rảnh</string>
+    <string name="hide_title">Tự động ẩn</string>
     <string name="hide_auto">Tự động ẩn đảo</string>
-    <string name="hide_auto_note">Tắt thì đảo không bao giờ tự đi. Chỉ tin chớp nhoáng như đổi chế độ chuông là vẫn hiện vài giây.</string>
+    <string name="hide_auto_note">Tắt thì đảo không tự đi, và bạn chọn được Luôn hiện đảo. Chỉ tin chớp nhoáng như đổi chế độ chuông là vẫn hiện vài giây.</string>
     <string name="hide_after">Ẩn sau</string>
     <string name="seconds">%1$d giây</string>
     <string name="motion_title">Chuyển động</string>
@@ -278,6 +278,5 @@
     <string name="place_width">Chiều rộng</string>
     <string name="place_height">Chiều cao</string>
     <string name="always_there">Luôn hiện đảo</string>
-    <string name="always_there_note">Không có thông báo thì đảo là viên đen quanh camera. Vuốt ngang để cất, vuốt lại để lấy ra.</string>
-    <string name="hide_auto_plain">Hết giờ thì nội dung thu lại, còn viên đen ở lại. Chạm vào đó để xem.</string>
+    <string name="always_there_note">Không có thông báo thì hiện thanh đen quanh camera. Vuốt ẩn được như thông báo bình thường.</string>
 </resources>
