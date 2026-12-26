@@ -80,15 +80,13 @@ class ColorIslandTests {
     // ---- phone
 
     @Test
-    fun `only ColorOS 15 fits`() {
-        assertTrue(PhoneCheck.fits(35, "OPPO", "V15.0.0"))
-        assertTrue(PhoneCheck.fits(35, "OnePlus", null))
-        assertFalse(PhoneCheck.fits(36, "OPPO", "V16.0.0"))
-        assertTrue(PhoneCheck.fits(34, "OPPO", "V14.0.0"))
-        assertTrue("OxygenOS", PhoneCheck.fits(34, "OnePlus", "V14.0.0"))
-        assertTrue("whatever its version is called", PhoneCheck.fits(35, "OnePlus", "OxygenOS 15"))
-        assertFalse(PhoneCheck.fits(33, "OPPO", "V13.1.0"))
-        assertFalse(PhoneCheck.fits(35, "Google", null))
+    fun `Android 14 to 17 fit on any phone`() {
+        assertTrue(PhoneCheck.fits(34))
+        assertTrue(PhoneCheck.fits(35))
+        assertTrue(PhoneCheck.fits(36))
+        assertTrue(PhoneCheck.fits(37))
+        assertFalse(PhoneCheck.fits(33))
+        assertFalse(PhoneCheck.fits(38))
     }
 
     // ---- root

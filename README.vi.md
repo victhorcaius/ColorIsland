@@ -2,7 +2,7 @@
 
 *[English](README.md)*
 
-Đảo thông báo quanh camera trước dành cho **ColorOS 14 và 15** (cả OxygenOS và realme UI), nhìn và chuyển động giống đảo gốc của ColorOS nhưng dùng được với
+Đảo thông báo quanh camera trước dành cho **Android 14 đến 17** trên mọi máy, nhìn và chuyển động giống đảo gốc của ColorOS nhưng dùng được với
 thông báo của mọi app. Cần root và LSPosed, hoạt động như một module: thiết lập một lần là luôn chạy.
 
 **Máy không root, hoặc không phải ColorOS 14, 15?** Có bản không cần root cho Android 11 trở lên ở
@@ -41,6 +41,7 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
   Lời của bản thu khác được dời cho khớp với video; nếu vẫn lệch, nút cạnh câu hát trên thẻ mở cho bạn chỉ chỗ câu bắt đầu
 - Tự ẩn sau thời gian bạn chọn, hoặc không bao giờ. Khi tắt tự ẩn, bạn có thể cho đảo hiện cả lúc không có thông báo: một thanh đen
   quanh camera, vuốt ẩn được như thông báo bình thường
+- Player nào chỉ đưa địa chỉ ảnh bìa, như SoundCloud, thì ảnh được tải từ máy chủ ảnh của chính SoundCloud qua HTTPS, không từ nơi nào khác. Ảnh bìa được giữ tạm một lúc để cùng một bài không tải lại
 - Đảo chạy bằng dịch vụ trợ năng nhưng các app khác không phải làm thêm việc vì nó, phần module lo chuyện này (tắt được)
 - Tắt được kính mờ, phát sáng và làm nhoè: đảo về nền đen tuyền, nhẹ hơn cho máy yếu
 - Ở camera đảo giữ một kích thước dù đang hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
@@ -52,12 +53,12 @@ thông báo của mọi app. Cần root và LSPosed, hoạt động như một m
 
 | | |
 |---|---|
-| Hệ thống | ColorOS 14 hoặc 15 (Android 14, 15), kể cả OxygenOS và realme UI. Máy khác thì màn thiết lập sẽ dừng lại |
+| Hệ thống | Android 14 đến 17, mọi máy. Bản cũ hơn hoặc mới hơn thì màn thiết lập sẽ dừng lại |
 | Root | KernelSU; app cũng tìm Magisk và APatch |
 | Module | LSPosed hoặc bản fork như Vector |
 
-Làm cho và đã thử trên OPPO Find X8 (PKB110, ROM Trung Quốc). Máy khác có thể dùng được nhưng chưa ai thử. ColorOS 14
-mới được thêm: phần nào module không tìm thấy trên máy thì nó bỏ qua.
+Làm cho và đã thử trên OPPO Find X8 (PKB110, ROM Trung Quốc, ColorOS 15). Máy khác có thể dùng được nhưng chưa ai thử.
+Phần nào chỉ có trên ColorOS (ví dụ đảo gốc của máy) thì module tìm, không thấy thì bỏ qua, nên trên hệ khác đảo vẫn chạy không có phần đó.
 
 ## Cài đặt
 
@@ -71,7 +72,7 @@ Không bật module thì đảo vẫn chạy, nhưng đảo gốc của ColorOS 
 
 **Máy báo "Ứng dụng bị chặn để bảo vệ thiết bị"?** Ở một số nước, Google Play Protect chặn mọi app cài từ trình duyệt, app nhắn tin
 hay trình quản lý file mà có dùng Trợ năng và đọc thông báo, còn đảo thì không thể thiếu hai quyền này. Cài từ máy tính thì không bị:
-`adb install ColorIsland-2.0.1.apk`. Nếu máy báo "Chưa cài đặt ứng dụng" thì Android trên máy quá cũ, xem [Cần gì](#cần-gì).
+`adb install ColorIsland-2.0.2.apk`. Nếu máy báo "Chưa cài đặt ứng dụng" thì Android trên máy quá cũ, xem [Cần gì](#cần-gì).
 
 **Khi gỡ cài đặt**, hãy vào *Hệ thống → Gỡ ColorIsland* trong app để mọi thứ được dọn dẹp sạch sẽ.
 

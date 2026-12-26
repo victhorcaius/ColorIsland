@@ -9,7 +9,6 @@
 
 package com.victhorcaius.colorisland.util
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -22,24 +21,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
-/** The app is made for ColorOS 14 and 15, and for OxygenOS and realme UI, which are the same system under another name. */
+/**
+ * The app runs on Android 14 to 17 on any phone. Its island parts that another system does not have are left alone, see
+ * the notes on the root edition.
+ */
 object PhoneCheck {
-    /** Each ColorOS belongs to one Android, so its own version, which every maker writes in another way, tells nothing more. */
-    private val ANDROID = 34..35
-    private val MAKERS = setOf("oppo", "oneplus", "realme")
-    private val ROM_KEYS = listOf("ro.build.version.oplusrom", "ro.build.version.opporom")
+    private val ANDROID = 34..37
 
-    fun fits(): Boolean = fits(Build.VERSION.SDK_INT, Build.MANUFACTURER.orEmpty(), ROM_KEYS.firstNotNullOfOrNull { property(it) })
+    fun fits(): Boolean = fits(Build.VERSION.SDK_INT)
 
-    internal fun fits(sdk: Int, maker: String, rom: String?): Boolean =
-        sdk in ANDROID && (!rom.isNullOrBlank() || maker.lowercase() in MAKERS)
-
-    @SuppressLint("PrivateApi")
-    private fun property(name: String): String? = quietly {
-        val value = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
-            .invoke(null, name) as? String
-        value?.takeIf { it.isNotBlank() }
-    }
+    internal fun fits(sdk: Int): Boolean = sdk in ANDROID
 }
 
 /** What the setup has to remember between two starts of the app. */

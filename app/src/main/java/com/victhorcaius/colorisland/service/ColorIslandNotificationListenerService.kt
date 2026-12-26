@@ -48,6 +48,7 @@ import com.victhorcaius.colorisland.service.NotificationCardReader.standardActio
 import com.victhorcaius.colorisland.util.AppLogRecorder
 import com.victhorcaius.colorisland.util.CallCardRules
 import com.victhorcaius.colorisland.util.CallStyleExtras
+import com.victhorcaius.colorisland.util.RemoteArtwork
 import com.victhorcaius.colorisland.util.ClockPackageRules
 import com.victhorcaius.colorisland.util.DemoEvents
 import com.victhorcaius.colorisland.util.DemoNotification
@@ -637,6 +638,13 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 timerJustFinished, capturedRanking
             )
         )
+        if (mediaInfo != null && mediaInfo.artwork == null) mediaInfo.artworkUrl?.let { address ->
+            val key = sbn.key
+            val shown = card.title
+            RemoteArtwork.load(address) { bitmap ->
+                notificationRepository.updateNotification(key) { if (it.title == shown) it.copy(largeIcon = bitmap) else it }
+            }
+        }
 
         afterPost(
             content, isInitialSync, timer.viewRunningMs
@@ -810,7 +818,8 @@ class ColorIslandNotificationListenerService : NotificationListenerService() {
                 ?.let { icons.subApp(notification, it, sbn.packageName) }
                 ?: icons.app(sbn.packageName, PostedAppInfo.of(notification)),
             smallIcon = if (mode == IslandMode.Music) icons.small(notification, sbn.packageName) else null,
-            largeIcon = mediaInfo?.artwork ?: icons.large(notification),
+            // A cover fetched from its address comes before the app's own large icon, which is often only its logo
+            largeIcon = mediaInfo?.artwork ?: mediaInfo?.artworkUrl?.let(RemoteArtwork::cached) ?: icons.large(notification),
             actionIntents = content.actions,
             category = notification.category,
             progress = textPercent ?: barProgress,

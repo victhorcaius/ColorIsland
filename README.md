@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](README.vi.md)*
 
-An island around the front camera for **ColorOS 14 and 15** (OxygenOS and realme UI, too), made to look and move like the one ColorOS has itself, but for the
+An island around the front camera for **Android 14 to 17** on any phone, made to look and move like the one ColorOS has itself, but for the
 notifications of every app. It needs root and an LSPosed framework, and works like a module: once set up it is always there.
 
 **No root, or another phone?** There is an edition without root for Android 11 and later on the
@@ -44,6 +44,8 @@ notifications of every app. It needs root and an LSPosed framework, and works li
   they are still off, the button next to them on the open card lets you show where a line begins
 - Hides by itself after a time you choose, or never. With never it can also be there without any notification, as a plain black bar
   around the camera that is swiped away like everything else
+- A player that gives its cover only as an address, as SoundCloud does, has the picture fetched from SoundCloud's own image
+  servers over HTTPS, and from nowhere else. Covers are kept for a short while so the same song does not download twice
 - Other apps do no extra work because of it, though it runs as an accessibility service: the module sees to that (can be switched off)
 - Glass, glow and blur can be switched off: the island is then plain black and easier on slower phones
 - At the camera it has the same size whatever is in it; you set width and height each for itself
@@ -56,12 +58,13 @@ notifications of every app. It needs root and an LSPosed framework, and works li
 
 | | |
 |---|---|
-| System | ColorOS 14 or 15 (Android 14 or 15), OxygenOS and realme UI included. On anything else the setup stops |
+| System | Android 14 to 17, any phone. On anything older or newer the setup stops |
 | Root | KernelSU; Magisk and APatch are looked for, too |
 | Module | LSPosed or a fork of it such as Vector |
 
-Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM). Other phones may work, nobody has tried yet, and
-ColorOS 14 is new here: what the module does not find there it leaves alone.
+Made for and tried on an OPPO Find X8 (PKB110, Chinese ROM, ColorOS 15). Other phones may work, nobody has tried yet.
+The island's parts that only ColorOS has (its own island, for example) are looked for and left alone where they are not
+found, so on other systems the island works without them.
 
 ## Installation
 
@@ -74,7 +77,7 @@ Without the module the island works as well, but the one of ColorOS and the icon
 
 **"App blocked to protect your device"?** In some countries Google Play Protect stops every app from a browser, a messenger or a
 file manager that uses accessibility and notification access, and an island cannot do without the two. Installing from a computer
-is not affected: `adb install ColorIsland-2.0.1.apk`. "App not installed" instead means that the Android on the phone is too old, see
+is not affected: `adb install ColorIsland-2.0.2.apk`. "App not installed" instead means that the Android on the phone is too old, see
 [What you need](#what-you-need).
 
 **To uninstall**, use *System → Uninstall ColorIsland* inside the app. That way everything is cleaned up properly.

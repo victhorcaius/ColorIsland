@@ -25,6 +25,7 @@ import com.victhorcaius.colorisland.model.IslandMode
 import com.victhorcaius.colorisland.model.IslandNotification
 import com.victhorcaius.colorisland.util.AppComponents
 import com.victhorcaius.colorisland.util.MediaCardPatch
+import com.victhorcaius.colorisland.util.RemoteArtwork
 import com.victhorcaius.colorisland.util.MediaSessionFallbackRules
 import com.victhorcaius.colorisland.util.MediaSessionWatcher
 import com.victhorcaius.colorisland.util.MediaSnapshot
@@ -130,7 +131,11 @@ class MusicFeed(
         if (known.isNotEmpty()) {
             for (card in known) {
                 if (MediaSessionFallbackRules.shouldRemoveSessionCard(card, song)) repository.removeNotification(card.key)
-                else repository.updateNotification(card.key) { MediaCardPatch.apply(it, song) }
+                else {
+                    val newTrack = card.title != song.title.orEmpty()
+                    repository.updateNotification(card.key) { MediaCardPatch.apply(it, song) }
+                    if (song.artwork == null && (newTrack || card.largeIcon == null)) coverLater(card.key, song)
+                }
             }
             return
         }
@@ -148,12 +153,22 @@ class MusicFeed(
             IslandNotification(
                 key = MediaSessionFallbackRules.sessionCardKey(song.packageName), packageName = song.packageName,
                 appName = labelOf(song.packageName), title = song.title.orEmpty(), text = song.artist.orEmpty(),
-                timeMillis = at, lastPostedMs = at, icon = icons.app(song.packageName), largeIcon = song.artwork,
+                timeMillis = at, lastPostedMs = at, icon = icons.app(song.packageName),
+                largeIcon = song.artwork ?: song.artworkUrl?.let(RemoteArtwork::cached),
                 mediaPositionMs = song.positionMs, mediaPositionAt = song.positionAt, mediaSpeed = song.speed, mediaDurationMs = song.durationMs, mediaIsPlaying = song.isPlaying,
                 mediaToken = song.sessionToken, mode = IslandMode.Music, contentIntent = opener(song.packageName)
             ),
             autoExpand = false
         )
+        if (song.artwork == null) coverLater(MediaSessionFallbackRules.sessionCardKey(song.packageName), song)
+    }
+
+    /** The cover that only comes as an address: it is put on the card once it is fetched, if that card still shows [song]. */
+    private fun coverLater(key: String, song: MediaSnapshot) {
+        val address = song.artworkUrl ?: return
+        RemoteArtwork.load(address) { bitmap ->
+            repository.updateNotification(key) { if (it.title == song.title.orEmpty()) it.copy(largeIcon = bitmap) else it }
+        }
     }
 
     private fun labelOf(packageName: String): String = quietly(packageName) {

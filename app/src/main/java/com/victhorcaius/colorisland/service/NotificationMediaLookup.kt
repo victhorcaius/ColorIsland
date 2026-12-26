@@ -18,6 +18,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.SystemClock
+import com.victhorcaius.colorisland.util.RemoteArtwork
 import com.victhorcaius.colorisland.util.isPlayingLike
 import com.victhorcaius.colorisland.util.runCatchingLogged
 import com.victhorcaius.colorisland.util.songSpeed
@@ -34,7 +35,9 @@ internal data class MediaInfo(
     val isPlaying: Boolean,
     val title: String? = null,
     val artist: String? = null,
-    val sessionToken: MediaSession.Token? = null
+    val sessionToken: MediaSession.Token? = null,
+    /** The cover as an address, when the session gives no picture (see [RemoteArtwork]). */
+    val artworkUrl: String? = null
 )
 
 internal class NotificationMediaLookup(
@@ -98,7 +101,8 @@ internal class NotificationMediaLookup(
             isPlaying = isPlayingLike(state?.state),
             title = title,
             artist = artist,
-            sessionToken = this.sessionToken
+            sessionToken = this.sessionToken,
+            artworkUrl = if (artwork == null) RemoteArtwork.addressOf(metadata) else null
         )
     }
 

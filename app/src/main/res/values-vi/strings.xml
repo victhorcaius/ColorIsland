@@ -20,7 +20,7 @@
     <string name="setup_title">Thiết lập ColorIsland</string>
     <string name="setup_intro">Làm một lần là xong. App tự kiểm tra và tự cấp quyền, bạn chỉ cần bật nó trong KernelSU và Vector.</string>
     <string name="setup_phone">Phiên bản hệ thống</string>
-    <string name="setup_phone_other">Bản root chỉ chạy trên ColorOS 14 và 15 (Android 14, 15), tính cả OxygenOS và realme UI. Máy này dùng phiên bản khác, bạn hãy dùng bản không root.</string>
+    <string name="setup_phone_other">Bản root cần Android 14 đến 17. Máy này dùng phiên bản khác, bạn hãy dùng bản không root.</string>
     <string name="setup_root">Quyền root</string>
     <string name="root_ready">Đã có quyền root.</string>
     <string name="root_by_module">Module trong hệ thống làm thay phần cần root.</string>
@@ -160,7 +160,7 @@
     <string name="look_light">Sáng</string>
     <string name="look_dark">Tối</string>
     <string name="about_title">Giới thiệu</string>
-    <string name="about_for">Dành cho ColorOS 14 và 15</string>
+    <string name="about_for">Dành cho Android 14 đến 17</string>
     <string name="about_fork">Bản fork của Smart Island</string>
     <string name="about_copyright">© 2026 Animesh Gupta, giấy phép GNU GPL v3</string>
     <string name="copy_state">Sao chép thông tin để báo lỗi</string>

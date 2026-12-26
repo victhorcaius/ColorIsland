@@ -42,8 +42,8 @@ android {
         applicationId = "com.victhorcaius.colorisland"
         minSdk = 34
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.0.1"
+        versionCode = 19
+        versionName = "2.0.2"
         // The phones this is for, and the root helper, are 64-bit ARM
         ndk { abiFilters += "arm64-v8a" }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
