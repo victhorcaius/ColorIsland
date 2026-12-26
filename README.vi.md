@@ -43,6 +43,7 @@ cài Shizuku, rồi tự cấp những quyền cần thiết. Máy ColorOS 14, 1
 - Ở camera đảo giữ một kích thước dù đang hiện gì; bạn chỉnh riêng chiều rộng và chiều cao
 - Điện thoại thu nhỏ ngay trong app, dựng theo đúng máy bạn và chạy đúng đảo thật: chạm, vuốt, xoay ngang, kéo đảo và gửi đủ
   loại thông báo lên đó. Đổi cài đặt là thấy ngay, bấm *Áp dụng* thì đảo thật mới đổi theo
+- Player nào chỉ đưa địa chỉ ảnh bìa, như SoundCloud, thì ảnh được tải từ máy chủ ảnh của chính SoundCloud qua HTTPS, không từ nơi nào khác. Ảnh bìa được giữ tạm một lúc để cùng một bài không tải lại
 - Tiếng Anh và tiếng Việt
 
 ## Cần gì
@@ -80,7 +81,7 @@ phát triển.
 
 **Máy báo "Ứng dụng bị chặn để bảo vệ thiết bị"?** Ở một số nước, Google Play Protect chặn mọi app cài từ trình duyệt, app nhắn tin
 hay trình quản lý file mà có dùng Trợ năng và đọc thông báo, còn đảo thì không thể thiếu hai quyền này. Cài từ máy tính thì không bị:
-`adb install ColorIsland-noroot-2.0.1.apk`. Nếu máy báo "Chưa cài đặt ứng dụng" thì Android trên máy quá cũ, xem [Cần gì](#cần-gì).
+`adb install ColorIsland-noroot-2.0.2.apk`. Nếu máy báo "Chưa cài đặt ứng dụng" thì Android trên máy quá cũ, xem [Cần gì](#cần-gì).
 
 **Khi gỡ cài đặt**, hãy vào *Hệ thống → Gỡ ColorIsland* trong app. Icon, thông báo nổi, các cài đặt
 gỡ lỗi và đảo gốc của ColorOS sẽ trở lại như cũ.

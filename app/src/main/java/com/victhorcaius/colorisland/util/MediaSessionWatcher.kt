@@ -33,7 +33,9 @@ data class MediaSnapshot(
     val isSessionInactive: Boolean = false,
     /** When the song was at [positionMs] (elapsed time). */
     val positionAt: Long = 0L,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** Where the cover is, when the session gives only an address for it (see [RemoteArtwork]). */
+    val artworkUrl: String? = null
 )
 
 /** True while playing or only briefly between playing states (buffering, connecting, skipping). */
@@ -271,6 +273,7 @@ class MediaSessionWatcher(
             artwork = md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                 ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
                 ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
+            artworkUrl = RemoteArtwork.addressOf(md),
             durationMs = md?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0L },
             positionMs = st?.let { estimatedPositionMs(it) },
             isPlaying = isPlayingLike(stateCode),

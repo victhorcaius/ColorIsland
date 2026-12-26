@@ -42,8 +42,8 @@ android {
         applicationId = "com.victhorcaius.colorisland.noroot"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
-        versionName = "2.0.1"
+        versionCode = 20
+        versionName = "2.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

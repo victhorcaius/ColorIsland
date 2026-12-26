@@ -186,7 +186,7 @@ object AppUpdates {
     private fun bare(version: String) = version.trim().removePrefix("v").removePrefix("V")
 
     private val VERSION = Regex("[vV]?\\d+(\\.\\d+)*")
-    private val TRAILER = Regex("^(Co-authored-by|Signed-off-by|Reviewed-by|Change-Id):", RegexOption.IGNORE_CASE)
+    private val TRAILER = Regex("^(Co-authored-by|Signed-off-by|Reviewed-by|Change-Id|Claude-Session):", RegexOption.IGNORE_CASE)
     private const val COPY = "/data/local/tmp/colorisland-update"
 
     // ---- the line to GitHub

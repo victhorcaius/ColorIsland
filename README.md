@@ -48,6 +48,8 @@ does it but without Shizuku, and grants itself what it needs. For ColorOS 14 and
 - A small phone in the app, made after your own, with the real island on it: tap it, swipe it, turn it, drag the island about
   and send it all kinds of things. It shows each setting as you change it, and nothing reaches the real island before you
   press *Apply*
+- A player that gives its cover only as an address, as SoundCloud does, has the picture fetched from SoundCloud's own image
+  servers over HTTPS, and from nowhere else. Covers are kept for a short while so the same song does not download twice
 - English and Vietnamese
 
 ## What you need
@@ -87,7 +89,7 @@ in Developer options.
 
 **"App blocked to protect your device"?** In some countries Google Play Protect stops every app from a browser, a messenger or a
 file manager that uses accessibility and notification access, and an island cannot do without the two. Installing from a computer
-is not affected: `adb install ColorIsland-noroot-2.0.1.apk`. "App not installed" instead means that the Android on the phone is too old, see
+is not affected: `adb install ColorIsland-noroot-2.0.2.apk`. "App not installed" instead means that the Android on the phone is too old, see
 [What you need](#what-you-need).
 
 **To uninstall**, use *System → Uninstall ColorIsland* inside the app. Icons, pop-ups, the debugging settings and the island of ColorOS go
